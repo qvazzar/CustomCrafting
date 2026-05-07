@@ -85,7 +85,7 @@ public class CraftingRecipeShaped extends AbstractRecipeShaped<CraftingRecipeSha
             // Register placeholder recipe
             var placeholderRecipe = new org.bukkit.inventory.ShapedRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack());
             placeholderRecipe.shape(getShape());
-            mappedIngredients.forEach((character, items) -> placeholderRecipe.setIngredient(character, getMaterialRecipeChoiceFor(items)));
+            mappedIngredients.forEach((character, items) -> placeholderRecipe.setIngredient(character, getExactRecipeChoiceFor(items)));
             placeholderRecipe.setGroup(getGroup());
 
             if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null) {
@@ -107,12 +107,6 @@ public class CraftingRecipeShaped extends AbstractRecipeShaped<CraftingRecipeSha
         List<ItemStack> choices = ingredient.choices().stream().map(StackReference::referencedStack).distinct().collect(Collectors.toList());
         if (ingredient.isAllowEmpty()) choices.add(new ItemStack(Material.AIR));
         return new RecipeChoice.ExactChoice(choices);
-    }
-
-    private static RecipeChoice.MaterialChoice getMaterialRecipeChoiceFor(Ingredient ingredient) {
-        List<Material> choices = ingredient.choices().stream().map(reference -> reference.referencedStack().getType()).distinct().collect(Collectors.toList());
-        if (ingredient.isAllowEmpty()) choices.add(Material.AIR);
-        return new RecipeChoice.MaterialChoice(choices);
     }
 
     @Override

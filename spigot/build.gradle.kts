@@ -20,8 +20,6 @@
  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-
 plugins {
     `java-library`
     `maven-publish`
@@ -58,14 +56,14 @@ dependencies {
 
 java.sourceCompatibility = JavaVersion.VERSION_21
 
-tasks.named<ProcessResources>("processResources") {
+tasks.processResources {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     filesMatching("**/*.yml") {
         expand(project.properties)
     }
 }
 
-tasks.named<ShadowJar>("shadowJar") {
+tasks.shadowJar {
     archiveClassifier.set("")
     dependencies {
         include(dependency("com.wolfyscript.customcrafting:.*"))

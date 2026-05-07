@@ -20,8 +20,6 @@
  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-
 plugins {
     `java-library`
     `maven-publish`
@@ -48,10 +46,9 @@ dependencies {
 
 java.sourceCompatibility = JavaVersion.VERSION_21
 
-tasks.named<ShadowJar>("shadowJar") {
+tasks.shadowJar {
     archiveClassifier.set("")
-
-    from(project(":spigot").tasks.shadowJar.get().archiveFile)
+    from(project(":spigot").tasks.shadowJar.map { zipTree(it.archiveFile) })
 }
 
 publishing {

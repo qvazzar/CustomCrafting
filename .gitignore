@@ -113,3 +113,14 @@ buildNumber.properties
 
 # Common working directory
 run/
+
+# Gradle
+.gradle/
+build/
+
+# IDE generated
+bin/
+
+# IDE
+.vscode/
+.kilo/

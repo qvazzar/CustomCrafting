@@ -79,7 +79,7 @@ public class CraftingRecipeShapeless extends AbstractRecipeShapeless<CraftingRec
             // Register placeholder recipe
             var placeholderShapelessRecipe = new org.bukkit.inventory.ShapelessRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack());
             for (Ingredient value : ingredients) {
-                placeholderShapelessRecipe.addIngredient(getMaterialRecipeChoiceFor(value));
+                placeholderShapelessRecipe.addIngredient(getExactRecipeChoiceFor(value));
             }
             placeholderShapelessRecipe.setGroup(getGroup());
             if(Bukkit.getRecipe(placeholderShapelessRecipe.getKey())!=null)
@@ -102,12 +102,6 @@ public class CraftingRecipeShapeless extends AbstractRecipeShapeless<CraftingRec
         List<ItemStack> choices = ingredient.choices().stream().map(StackReference::referencedStack).distinct().collect(Collectors.toList());
         if (ingredient.isAllowEmpty()) choices.add(new ItemStack(Material.AIR));
         return new RecipeChoice.ExactChoice(choices);
-    }
-
-    private static RecipeChoice.MaterialChoice getMaterialRecipeChoiceFor(Ingredient ingredient) {
-        List<Material> choices = ingredient.choices().stream().map(customItem -> customItem.referencedStack().getType()).distinct().collect(Collectors.toList());
-        if (ingredient.isAllowEmpty()) choices.add(Material.AIR);
-        return new RecipeChoice.MaterialChoice(choices);
     }
 
     @Override
