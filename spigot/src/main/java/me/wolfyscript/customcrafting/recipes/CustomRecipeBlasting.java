@@ -30,9 +30,11 @@ import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonCreator;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonProperty;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.BlastingRecipe;
+import org.bukkit.inventory.Recipe;
+
+import java.util.List;
 
 public class CustomRecipeBlasting extends CustomRecipeCooking<CustomRecipeBlasting, BlastingRecipe> {
 
@@ -62,15 +64,28 @@ public class CustomRecipeBlasting extends CustomRecipeCooking<CustomRecipeBlasti
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getSource().isEmpty()) {
+            return List.of(createPlaceholderRecipe(), createDisplayRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public BlastingRecipe getVanillaRecipe() {
         if (!getSource().isEmpty()) {
-            BlastingRecipe placeholderRecipe = new BlastingRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
-            if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null)
-                Bukkit.removeRecipe(placeholderRecipe.getKey());
-            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
-            return new BlastingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
+            return createDisplayRecipe();
         }
         return null;
+    }
+
+    private BlastingRecipe createPlaceholderRecipe() {
+        return new BlastingRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
+    }
+
+    private BlastingRecipe createDisplayRecipe() {
+        return new BlastingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
     }
 
     @Override

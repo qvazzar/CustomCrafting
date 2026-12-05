@@ -28,6 +28,7 @@ import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
+import org.bukkit.Keyed;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Recipe;
 
@@ -113,9 +114,11 @@ public class DisableRecipesHandler {
         var namespacedKey = recipe.getNamespacedKey();
         // Unavailable recipes must not be registered in Bukkit; they are handled by the recipe registry.
         if (!customCrafting.getRegistries().getRecipes().isUnavailable(namespacedKey) && recipe instanceof ICustomVanillaRecipe<?> customVanillaRecipe) {
-            Recipe vanillaRecipe = customVanillaRecipe.getVanillaRecipe();
-            if (vanillaRecipe != null) {
-                Bukkit.addRecipe(vanillaRecipe);
+            for (Recipe bukkitRecipe : customVanillaRecipe.createBukkitRecipes()) {
+                if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
+                    Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
+                }
+                Bukkit.addRecipe(bukkitRecipe);
             }
         }
         recipes.remove(namespacedKey);

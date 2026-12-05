@@ -55,6 +55,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.SmithingRecipe;
 import org.jetbrains.annotations.NotNull;
@@ -320,7 +321,17 @@ public class CustomRecipeSmithing extends CustomRecipe<CustomRecipeSmithing> imp
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        return List.of(createBukkitRecipe());
+    }
+
+    @Deprecated
+    @Override
     public SmithingRecipe getVanillaRecipe() {
+        return createBukkitRecipe();
+    }
+
+    private SmithingRecipe createBukkitRecipe() {
         /*
          Smithing recipes need to be registered into minecraft, so that you can place the ingredients into the inventory.
          ExactChoices cannot be used as those would rely on vanilla MC to compare the items. So we'll just use MaterialChoices to use our own checks.

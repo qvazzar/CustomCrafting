@@ -33,9 +33,9 @@ import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonCreator;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonProperty;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 
 import java.util.List;
@@ -80,27 +80,36 @@ public class CraftingRecipeShaped extends AbstractRecipeShaped<CraftingRecipeSha
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getResult().isEmpty() && !ingredients.isEmpty()) {
+            return List.of(createPlaceholderRecipe(), createDisplayRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public org.bukkit.inventory.ShapedRecipe getVanillaRecipe() {
         if (!getResult().isEmpty() && !ingredients.isEmpty()) {
-            // Register placeholder recipe
-            var placeholderRecipe = new org.bukkit.inventory.ShapedRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack());
-            placeholderRecipe.shape(getShape());
-            mappedIngredients.forEach((character, items) -> placeholderRecipe.setIngredient(character, getExactRecipeChoiceFor(items)));
-            placeholderRecipe.setGroup(getGroup());
-
-            if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null) {
-                Bukkit.removeRecipe(placeholderRecipe.getKey());
-            }
-            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
-
-            // Return display recipe
-            var recipe = new org.bukkit.inventory.ShapedRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack());
-            recipe.shape(getShape());
-            mappedIngredients.forEach((character, items) -> recipe.setIngredient(character, getExactRecipeChoiceFor(items)));
-            recipe.setGroup(getGroup());
-            return recipe;
+            return createDisplayRecipe();
         }
         return null;
+    }
+
+    private org.bukkit.inventory.ShapedRecipe createPlaceholderRecipe() {
+        return createRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit());
+    }
+
+    private org.bukkit.inventory.ShapedRecipe createDisplayRecipe() {
+        return createRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit());
+    }
+
+    private org.bukkit.inventory.ShapedRecipe createRecipe(org.bukkit.NamespacedKey key) {
+        var recipe = new org.bukkit.inventory.ShapedRecipe(key, getResult().getItemStack());
+        recipe.shape(getShape());
+        mappedIngredients.forEach((character, items) -> recipe.setIngredient(character, getExactRecipeChoiceFor(items)));
+        recipe.setGroup(getGroup());
+        return recipe;
     }
 
     private static RecipeChoice.ExactChoice getExactRecipeChoiceFor(Ingredient ingredient) {

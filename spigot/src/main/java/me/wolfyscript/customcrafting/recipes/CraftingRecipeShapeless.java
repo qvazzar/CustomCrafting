@@ -33,9 +33,9 @@ import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonCreator;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonProperty;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 
 import java.util.List;
@@ -74,28 +74,37 @@ public class CraftingRecipeShapeless extends AbstractRecipeShapeless<CraftingRec
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getResult().isEmpty()) {
+            return List.of(createPlaceholderRecipe(), createDisplayRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public org.bukkit.inventory.ShapelessRecipe getVanillaRecipe() {
         if (!getResult().isEmpty()) {
-            // Register placeholder recipe
-            var placeholderShapelessRecipe = new org.bukkit.inventory.ShapelessRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack());
-            for (Ingredient value : ingredients) {
-                placeholderShapelessRecipe.addIngredient(getExactRecipeChoiceFor(value));
-            }
-            placeholderShapelessRecipe.setGroup(getGroup());
-            if(Bukkit.getRecipe(placeholderShapelessRecipe.getKey())!=null)
-                Bukkit.removeRecipe(placeholderShapelessRecipe.getKey());
-
-            ICustomVanillaRecipe.addRecipeSilent(placeholderShapelessRecipe);
-
-            // Return display recipe
-            var shapelessRecipe = new org.bukkit.inventory.ShapelessRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack());
-            for (Ingredient value : ingredients) {
-                shapelessRecipe.addIngredient(getExactRecipeChoiceFor(value));
-            }
-            shapelessRecipe.setGroup(getGroup());
-            return shapelessRecipe;
+            return createDisplayRecipe();
         }
         return null;
+    }
+
+    private org.bukkit.inventory.ShapelessRecipe createPlaceholderRecipe() {
+        return createRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit());
+    }
+
+    private org.bukkit.inventory.ShapelessRecipe createDisplayRecipe() {
+        return createRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit());
+    }
+
+    private org.bukkit.inventory.ShapelessRecipe createRecipe(org.bukkit.NamespacedKey key) {
+        var recipe = new org.bukkit.inventory.ShapelessRecipe(key, getResult().getItemStack());
+        for (Ingredient value : ingredients) {
+            recipe.addIngredient(getExactRecipeChoiceFor(value));
+        }
+        recipe.setGroup(getGroup());
+        return recipe;
     }
 
     private static RecipeChoice.ExactChoice getExactRecipeChoiceFor(Ingredient ingredient) {

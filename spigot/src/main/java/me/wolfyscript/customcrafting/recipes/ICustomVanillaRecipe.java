@@ -24,16 +24,31 @@ package me.wolfyscript.customcrafting.recipes;
 
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonIgnore;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.inventory.Recipe;
 
-import java.lang.reflect.Method;
+import java.util.List;
 
 public interface ICustomVanillaRecipe<T extends Recipe> {
 
     String PLACEHOLDER_PREFIX = "cc_placeholder.";
     String DISPLAY_PREFIX = "cc_display.";
 
+    /**
+     * Builds all Bukkit recipes of this recipe (the placeholder recipe, if any, followed by the display recipe) without registering them.
+     * <p>
+     * The list is empty when there is nothing to build. Registering the returned recipes is the caller's responsibility.
+     *
+     * @return the Bukkit recipes to register, never null
+     */
+    List<Recipe> createBukkitRecipes();
+
+    /**
+     * Returns the display (main) Bukkit recipe of this recipe without registering anything.
+     *
+     * @return the display recipe, or null when there is nothing to build
+     * @deprecated use {@link #createBukkitRecipes()} instead; this method no longer registers the placeholder recipe
+     */
+    @Deprecated
     @JsonIgnore
     T getVanillaRecipe();
 
@@ -48,21 +63,6 @@ public interface ICustomVanillaRecipe<T extends Recipe> {
 
     @JsonIgnore
     void setAutoDiscover(boolean autoDiscover);
-
-    /**
-     * Adds a recipe to Bukkit without triggering reloadRecipes() / sending packets to players.
-     * Uses Paper's CraftServer.addRecipe(recipe, false) via reflection.
-     * Falls back to Bukkit.addRecipe() if unavailable.
-     */
-    static boolean addRecipeSilent(Recipe recipe) {
-        try {
-            Method addRecipe = Bukkit.getServer().getClass().getDeclaredMethod("addRecipe", Recipe.class, boolean.class);
-            addRecipe.setAccessible(true);
-            return (boolean) addRecipe.invoke(Bukkit.getServer(), recipe, false);
-        } catch (Exception e) {
-            return Bukkit.addRecipe(recipe);
-        }
-    }
 
     static NamespacedKey toPlaceholder(NamespacedKey recipeID) {
         return new NamespacedKey(recipeID.getNamespace(), PLACEHOLDER_PREFIX + recipeID.getKey());

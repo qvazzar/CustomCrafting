@@ -48,11 +48,13 @@ import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.inventory.gui.GuiWindow;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.StonecuttingRecipe;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.List;
 
 public class CustomRecipeStonecutter extends CustomRecipe<CustomRecipeStonecutter> implements ICustomVanillaRecipe<StonecuttingRecipe> {
 
@@ -161,14 +163,27 @@ public class CustomRecipeStonecutter extends CustomRecipe<CustomRecipeStonecutte
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getResult().isEmpty() && !getSource().isEmpty()) {
+            return List.of(createBukkitRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public StonecuttingRecipe getVanillaRecipe() {
         if (!getResult().isEmpty() && !getSource().isEmpty()) {
-            RecipeChoice choice = isCheckNBT() ? new RecipeChoice.ExactChoice(getSource().bukkitChoices()) : new RecipeChoice.MaterialChoice(getSource().bukkitChoices().stream().map(ItemStack::getType).toList());
-            var recipe = new StonecuttingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().choices().get(0).referencedStack(), choice);
-            recipe.setGroup(group);
-            return recipe;
+            return createBukkitRecipe();
         }
         return null;
+    }
+
+    private StonecuttingRecipe createBukkitRecipe() {
+        RecipeChoice choice = isCheckNBT() ? new RecipeChoice.ExactChoice(getSource().bukkitChoices()) : new RecipeChoice.MaterialChoice(getSource().bukkitChoices().stream().map(ItemStack::getType).toList());
+        var recipe = new StonecuttingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().choices().get(0).referencedStack(), choice);
+        recipe.setGroup(group);
+        return recipe;
     }
 
     @Override

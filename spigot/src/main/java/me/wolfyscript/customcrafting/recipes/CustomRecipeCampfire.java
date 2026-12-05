@@ -32,6 +32,9 @@ import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Material;
 import org.bukkit.inventory.CampfireRecipe;
+import org.bukkit.inventory.Recipe;
+
+import java.util.List;
 
 public class CustomRecipeCampfire extends CustomRecipeCooking<CustomRecipeCampfire, CampfireRecipe> {
 
@@ -60,6 +63,12 @@ public class CustomRecipeCampfire extends CustomRecipeCooking<CustomRecipeCampfi
         super(customRecipeCampfire);
     }
 
+    @Override
+    public List<Recipe> createBukkitRecipes() {
+        return List.of();
+    }
+
+    @Deprecated
     @Override
     public CampfireRecipe getVanillaRecipe() {
 //        if (!getSource().isEmpty()) {

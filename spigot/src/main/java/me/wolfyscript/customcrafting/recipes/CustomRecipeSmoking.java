@@ -30,9 +30,11 @@ import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonCreator;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonProperty;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.SmokingRecipe;
+
+import java.util.List;
 
 public class CustomRecipeSmoking extends CustomRecipeCooking<CustomRecipeSmoking, SmokingRecipe> {
 
@@ -72,14 +74,27 @@ public class CustomRecipeSmoking extends CustomRecipeCooking<CustomRecipeSmoking
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getSource().isEmpty()) {
+            return List.of(createPlaceholderRecipe(), createDisplayRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public SmokingRecipe getVanillaRecipe() {
         if (!getSource().isEmpty()) {
-            SmokingRecipe placeholderRecipe = new SmokingRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
-            if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null)
-                Bukkit.removeRecipe(placeholderRecipe.getKey());
-            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
-            return new SmokingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
+            return createDisplayRecipe();
         }
         return null;
+    }
+
+    private SmokingRecipe createPlaceholderRecipe() {
+        return new SmokingRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
+    }
+
+    private SmokingRecipe createDisplayRecipe() {
+        return new SmokingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
     }
 }

@@ -47,7 +47,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -174,15 +173,13 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         if (value instanceof ICustomVanillaRecipe<?> vanillaRecipe && !value.isDisabled()) {
             Bukkit.getScheduler().runTask(customCrafting, () -> {
                 try {
-                    Recipe bukkitRecipe = vanillaRecipe.getVanillaRecipe();
-                    if (bukkitRecipe != null) {
+                    for (Recipe bukkitRecipe : vanillaRecipe.createBukkitRecipes()) {
                         if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
                             Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
                         }
-                        if (ICustomVanillaRecipe.addRecipeSilent(bukkitRecipe)) {
-                            return;
+                        if (!Bukkit.addRecipe(bukkitRecipe)) {
+                            customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", namespacedKey));
                         }
-                        customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", namespacedKey));
                     }
                 } catch (Exception ex) {
                     customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", namespacedKey, ex.getMessage()));
@@ -204,30 +201,25 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     }
 
     /**
-     * Registers all current recipes in the Bukkit RecipeManager (via silent add) and
-     * triggers a single reloadRecipes() call to sync them to all online players.
-     * Called once at the end of a batch reload (Phase 4).
+     * Registers the Bukkit recipes of all current enabled recipes.
+     * Called once at the end of a batch reload.
      */
     public void reloadRecipesOnce() {
         for (CustomRecipe<?> recipe : this.map.values()) {
             if (recipe instanceof ICustomVanillaRecipe<?> vanilla && !recipe.isDisabled()) {
                 try {
-                    Recipe bukkitRecipe = vanilla.getVanillaRecipe();
-                    if (bukkitRecipe != null && !ICustomVanillaRecipe.addRecipeSilent(bukkitRecipe)) {
-                        customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", recipe.getNamespacedKey()));
+                    for (Recipe bukkitRecipe : vanilla.createBukkitRecipes()) {
+                        if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
+                            Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
+                        }
+                        if (!Bukkit.addRecipe(bukkitRecipe)) {
+                            customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", recipe.getNamespacedKey()));
+                        }
                     }
                 } catch (Exception ex) {
                     customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", recipe.getNamespacedKey(), ex.getMessage()));
                 }
             }
-        }
-        try {
-            Method getServer = Bukkit.getServer().getClass().getDeclaredMethod("getServer");
-            getServer.setAccessible(true);
-            Object minecraftServer = getServer.invoke(Bukkit.getServer());
-            Object playerList = minecraftServer.getClass().getMethod("getPlayerList").invoke(minecraftServer);
-            playerList.getClass().getMethod("reloadRecipes").invoke(playerList);
-        } catch (Exception ignored) {
         }
     }
 

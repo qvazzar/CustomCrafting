@@ -30,9 +30,11 @@ import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonCreator;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonProperty;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.FurnaceRecipe;
+import org.bukkit.inventory.Recipe;
+
+import java.util.List;
 
 public class CustomRecipeFurnace extends CustomRecipeCooking<CustomRecipeFurnace, FurnaceRecipe> {
 
@@ -62,16 +64,28 @@ public class CustomRecipeFurnace extends CustomRecipeCooking<CustomRecipeFurnace
     }
 
     @Override
+    public List<Recipe> createBukkitRecipes() {
+        if (!getSource().isEmpty()) {
+            return List.of(createPlaceholderRecipe(), createDisplayRecipe());
+        }
+        return List.of();
+    }
+
+    @Deprecated
+    @Override
     public FurnaceRecipe getVanillaRecipe() {
         if (!getSource().isEmpty()) {
-            FurnaceRecipe placeholderRecipe = new FurnaceRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
-            if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null)
-                Bukkit.removeRecipe(placeholderRecipe.getKey());
-            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
-            //registerRecipeIntoMinecraft(new FunctionalRecipeBuilderSmelting(getNamespacedKey(), getResult().getItemStack(), getRecipeChoice()));
-            return new FurnaceRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
+            return createDisplayRecipe();
         }
         return null;
+    }
+
+    private FurnaceRecipe createPlaceholderRecipe() {
+        return new FurnaceRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
+    }
+
+    private FurnaceRecipe createDisplayRecipe() {
+        return new FurnaceRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
     }
 
     @Override
