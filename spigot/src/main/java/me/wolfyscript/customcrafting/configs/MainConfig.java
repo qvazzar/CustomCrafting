@@ -157,6 +157,14 @@ public class MainConfig extends YamlConfiguration {
         set("recipes.pretty_printing", prettyPrinting);
     }
 
+    public boolean isDebug() {
+        return getBoolean("debug");
+    }
+
+    public void setDebug(boolean debug) {
+        set("debug", debug);
+    }
+
     public boolean isLockedDown() {
         return getBoolean("recipes.lockdown");
     }

@@ -24,8 +24,8 @@ package me.wolfyscript.customcrafting.commands.cc_subcommands;
 
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.commands.AbstractSubCommand;
+import me.wolfyscript.customcrafting.configs.MainConfig;
 import me.wolfyscript.customcrafting.utils.ChatUtils;
-import me.wolfyscript.utilities.api.WolfyUtilities;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -43,9 +43,10 @@ public class DebugSubCommand extends AbstractSubCommand {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull String var3, @NotNull String[] var4) {
         if (sender instanceof Player p && ChatUtils.checkPerm(p, "customcrafting.cmd.debug")) {
-            WolfyUtilities api = customCrafting.getApi();
-            customCrafting.getConfigHandler().getConfig().set("debug", !api.hasDebuggingMode());
-            api.getChat().sendMessage(p, "Set Debug to: " + api.hasDebuggingMode());
+            MainConfig config = customCrafting.getConfigHandler().getConfig();
+            config.setDebug(!config.isDebug());
+            config.save();
+            customCrafting.getApi().getChat().sendMessage(p, "Set Debug to: " + config.isDebug());
         }
         return true;
     }

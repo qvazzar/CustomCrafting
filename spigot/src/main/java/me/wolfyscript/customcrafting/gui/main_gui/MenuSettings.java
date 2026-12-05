@@ -89,13 +89,13 @@ public class MenuSettings extends CCWindow {
                     customCrafting.getConfigHandler().getConfig().save();
                     return true;
                 })).register();
-        bb.toggle(DEBUG).stateFunction((ccCache, guiHandler, player, guiInventory, i) -> api.hasDebuggingMode())
+        bb.toggle(DEBUG).stateFunction((ccCache, guiHandler, player, guiInventory, i) -> customCrafting.getConfigHandler().getConfig().isDebug())
                 .enabledState(state -> state.subKey(ENABLED).icon(Material.REDSTONE).action((cache, guiHandler, player, inventory, slot, event) -> {
-                    customCrafting.getConfigHandler().getConfig().set("debug", false);
+                    customCrafting.getConfigHandler().getConfig().setDebug(false);
                     customCrafting.getConfigHandler().getConfig().save();
                     return true;
                 })).disabledState(state -> state.subKey(DISABLED).icon(Material.REDSTONE).action((cache, guiHandler, player, inventory, slot, event) -> {
-                    customCrafting.getConfigHandler().getConfig().set("debug", true);
+                    customCrafting.getConfigHandler().getConfig().setDebug(true);
                     customCrafting.getConfigHandler().getConfig().save();
                     return true;
                 })).register();
