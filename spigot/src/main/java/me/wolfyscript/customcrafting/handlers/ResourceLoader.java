@@ -68,20 +68,33 @@ public abstract class ResourceLoader implements Comparable<ResourceLoader>, Keye
         this.objectMapper = customCrafting.getApi().getJacksonMapperUtil().getGlobalMapper();
     }
 
-    protected abstract void load();
+    /**
+     * Loads the recipes of this loader into the given staging collection.
+     * The recipes must not be registered in the live registry here; that is done separately on the primary thread.
+     *
+     * @param staging The collection that receives the loaded recipes, mapped by their key.
+     */
+    protected abstract void load(Map<NamespacedKey, CustomRecipe<?>> staging);
 
-    public void load(boolean upgrade) {
+    /**
+     * Loads the data of this loader into the given staging collection.
+     * The live recipe registry is not modified, so this can run asynchronously.
+     *
+     * @param upgrade If the data needs to be upgraded to the current format.
+     * @param staging The collection that receives the loaded recipes, mapped by their key.
+     */
+    public void load(boolean upgrade, Map<NamespacedKey, CustomRecipe<?>> staging) {
         doneLoading = false;
-        load();
+        load(staging);
         if (upgrade) {
             if (!backup()) {
                 api.getConsole().warn("Aborting Items & Recipes config upgrade to the latest format!");
                 return;
             }
             api.getConsole().info("Updating Items & Recipes to the latest format..");
-            save();
+            save(staging.values());
             api.getConsole().info("Loading updated Items & Recipes...");
-            load();
+            load(staging);
         }
 
         doneLoading = true;
@@ -186,9 +199,19 @@ public abstract class ResourceLoader implements Comparable<ResourceLoader>, Keye
     }
 
     public void save() {
+        save(customCrafting.getRegistries().getRecipes().values());
+    }
+
+    /**
+     * Saves the custom items and the specified recipes in the current format.
+     * Used by the data upgrade to save the freshly loaded recipes before they are applied to the live registry.
+     *
+     * @param recipes The recipes to save.
+     */
+    public void save(Collection<CustomRecipe<?>> recipes) {
         backup();
         api.getRegistries().getCustomItems().entrySet().forEach(entry -> ItemLoader.saveItem(this, entry.getKey(), entry.getValue()));
-        customCrafting.getRegistries().getRecipes().values().forEach(recipe -> recipe.save(this, null));
+        recipes.forEach(recipe -> recipe.save(this, null));
     }
 
     public boolean backup() { return true; }

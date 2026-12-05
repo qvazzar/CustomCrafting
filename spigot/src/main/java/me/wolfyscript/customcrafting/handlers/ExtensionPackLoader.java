@@ -28,6 +28,8 @@ import me.wolfyscript.utilities.api.inventory.custom_items.CustomItem;
 import me.wolfyscript.utilities.compatibility.PluginIntegration;
 import me.wolfyscript.utilities.util.NamespacedKey;
 
+import java.util.Map;
+
 public class ExtensionPackLoader extends ResourceLoader {
 
     public ExtensionPackLoader(CustomCrafting customCrafting) {
@@ -35,7 +37,7 @@ public class ExtensionPackLoader extends ResourceLoader {
     }
 
     @Override
-    public void load() {
+    protected void load(Map<NamespacedKey, CustomRecipe<?>> staging) {
 
     }
 

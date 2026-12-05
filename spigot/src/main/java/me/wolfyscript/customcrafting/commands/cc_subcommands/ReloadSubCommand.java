@@ -91,13 +91,11 @@ public class ReloadSubCommand extends AbstractSubCommand {
             // Phase 3: Data loading (I/O heavy) — awaitTermination blocks THIS async thread
             sendMessage(sender, "Loading Recipe & Items...");
             customCrafting.getDataHandler().load();
-            configHandler.getRecipeBookConfig().index(customCrafting);
         }).thenCompose(v -> completeOnMainThread(() -> {
-            // Phase 4: Sync all recipes to players (one reload) + GUI reset
+            // Phase 4: Apply the loaded recipes (one registry update and Bukkit sync) + GUI reset
             sendMessage(sender, "Syncing recipes to players...");
-            RegistryRecipes registryRecipes = customCrafting.getRegistries().getRecipes();
-            registryRecipes.updateAvailability(registryRecipes.values());
-            registryRecipes.reloadRecipesOnce();
+            customCrafting.getDataHandler().applyLoadedRecipes();
+            configHandler.getRecipeBookConfig().index(customCrafting);
 
             sendMessage(sender, "Reloading GUIs");
             var invAPI = api.getInventoryAPI(CCCache.class);

@@ -27,6 +27,7 @@ import com.wolfyscript.utilities.bukkit.events.compatibility.PluginIntegrationEn
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.LocalStorageSettings;
 import me.wolfyscript.customcrafting.configs.MainConfig;
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.utilities.api.WolfyUtilities;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
@@ -37,6 +38,8 @@ import org.bukkit.event.Listener;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class DataHandler implements Listener {
@@ -53,6 +56,7 @@ public class DataHandler implements Listener {
     private final LocalStorageLoader localStorageLoader;
     private final ExtensionPackLoader extensionPackLoader;
     private final List<ResourceLoader> loaders = new ArrayList<>();
+    private Map<NamespacedKey, CustomRecipe<?>> stagedRecipes = new ConcurrentHashMap<>();
     private SaveDestination saveDestination = SaveDestination.LOCAL;
 
     public DataHandler(CustomCrafting customCrafting) {
@@ -109,8 +113,10 @@ public class DataHandler implements Listener {
         var lastBukkitVersion = config.getInt("data.bukkit_version");
         var lastVersion = config.getInt("data.version");
         boolean upgrade = lastBukkitVersion < CustomCrafting.BUKKIT_VERSION || lastVersion < CustomCrafting.CONFIG_VERSION;
+        // Recipes are collected in the staging collection and applied to the live registry afterwards.
+        stagedRecipes = new ConcurrentHashMap<>();
         for (ResourceLoader loader : loaders) {
-            loader.load(upgrade);
+            loader.load(upgrade, stagedRecipes);
         }
         if (upgrade) {
             config.set("data.version", CustomCrafting.CONFIG_VERSION);
@@ -119,11 +125,20 @@ public class DataHandler implements Listener {
         }
     }
 
+    /**
+     * Applies the recipes that were loaded by the last {@link #load()} call to the recipe registry.
+     * This replaces the recipes of the CustomCrafting namespace, updates the caches and availability,
+     * and synchronizes the Bukkit recipes in one step.
+     *
+     * <p>This must be called on the primary thread!</p>
+     */
+    public void applyLoadedRecipes() {
+        customCrafting.getRegistries().getRecipes().applyLoadedRecipes(stagedRecipes);
+    }
+
     public void loadRecipesAndItems() {
         load();
-        var recipes = customCrafting.getRegistries().getRecipes();
-        recipes.updateAvailability(recipes.values());
-        recipes.getBukkitRecipeSynchronizer().sync(recipes.values());
+        applyLoadedRecipes();
         configHandler.getRecipeBookConfig().index(customCrafting);
     }
 

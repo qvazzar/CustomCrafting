@@ -153,7 +153,7 @@ public class LocalStorageLoader extends ResourceLoader {
     }
 
     @Override
-    public void load() {
+    protected void load(Map<NamespacedKey, CustomRecipe<?>> staging) {
         /* CustomCrafting/data/<namespace>/
          *   recipes/<folder>/<recipe_name>
          *   items/<folder>/<item_name>
@@ -176,10 +176,10 @@ public class LocalStorageLoader extends ResourceLoader {
             StopWatch stopWatch = StopWatch.createStarted();
 
             api.getConsole().info(PREFIX + "$msg.startup.recipes.recipes$");
-            new NewDataLoader(dirs).load();
+            new NewDataLoader(dirs, staging).load();
             //Loading old & legacy recipes
-            new OldDataLoader(dirs).load();
-            new LegacyDataLoader(dirs).load();
+            new OldDataLoader(dirs, staging).load();
+            new LegacyDataLoader(dirs, staging).load();
 
             executor.shutdown();
 
@@ -189,7 +189,7 @@ public class LocalStorageLoader extends ResourceLoader {
                 successful = executor.awaitTermination(timeout.getKey(), timeout.getValue());
             } catch (InterruptedException e) {
                 api.getConsole().getLogger().info(String.format(LOG_LOADED_RECIPES + "; Process was interrupted: %s!",
-                        customCrafting.getRegistries().getRecipes().values().size(),
+                        staging.size(),
                         stopWatch.getTime(TimeUnit.MILLISECONDS),
                         e.getMessage())
                 );
@@ -199,10 +199,9 @@ public class LocalStorageLoader extends ResourceLoader {
                 e.printStackTrace();
                 return;
             }
-            customCrafting.getRegistries().getRecipes().updateCache();
 
             stopWatch.stop();
-            int recipeCount = customCrafting.getRegistries().getRecipes().values().size();
+            int recipeCount = staging.size();
             api.getConsole().getLogger().info(String.format(LOG_LOADED_RECIPES, recipeCount, stopWatch.getTime(TimeUnit.MILLISECONDS)));
             if (!failedRecipes.isEmpty()) {
                 api.getConsole().getLogger().warning(String.format(LOG_FAILED_RECIPES, failedRecipes.size()));
@@ -239,13 +238,10 @@ public class LocalStorageLoader extends ResourceLoader {
                         injectableValues.addValue("key", key);
                         injectableValues.addValue("customcrafting", customCrafting);
                         CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(recipeFile);
-                        customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(key, recipe);
-                        api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
-                        // Validation builds third-party items, so it must run on the primary thread.
+                        // Registering the recipe touches the live registry and Bukkit, so it must run on the primary thread.
                         Bukkit.getScheduler().runTask(customCrafting, () -> {
-                            var recipes = customCrafting.getRegistries().getRecipes();
-                            recipes.updateAvailability(List.of(recipe));
-                            recipes.getBukkitRecipeSynchronizer().sync(recipe);
+                            customCrafting.getRegistries().getRecipes().registerLoadedRecipe(key, recipe);
+                            api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
                         });
                     } catch (IOException e) {
                         if (e.getCause() instanceof MissingImplementationException) {
@@ -280,7 +276,15 @@ public class LocalStorageLoader extends ResourceLoader {
                 }
             }, () -> validRecipes.add(customRecipe));
         }
-        customCrafting.getRegistries().getRecipes().bulkRegister(validRecipes);
+        if (!validRecipes.isEmpty()) {
+            var recipes = customCrafting.getRegistries().getRecipes();
+            // The live registry may only be modified on the primary thread.
+            if (Bukkit.isPrimaryThread()) {
+                recipes.bulkRegister(validRecipes);
+            } else {
+                Bukkit.getScheduler().runTask(customCrafting, () -> recipes.bulkRegister(validRecipes));
+            }
+        }
         return 0;
     }
 
@@ -492,9 +496,11 @@ public class LocalStorageLoader extends ResourceLoader {
     private abstract class DataLoader {
 
         protected final String[] dirs;
+        protected final Map<NamespacedKey, CustomRecipe<?>> staging;
 
-        private DataLoader(String[] dirs) {
+        private DataLoader(String[] dirs, Map<NamespacedKey, CustomRecipe<?>> staging) {
             this.dirs = dirs;
+            this.staging = staging;
         }
 
         protected abstract void load();
@@ -535,8 +541,8 @@ public class LocalStorageLoader extends ResourceLoader {
 
     private class NewDataLoader extends DataLoader {
 
-        private NewDataLoader(String[] dirs) {
-            super(dirs);
+        private NewDataLoader(String[] dirs, Map<NamespacedKey, CustomRecipe<?>> staging) {
+            super(dirs, staging);
         }
 
         @Override
@@ -552,7 +558,7 @@ public class LocalStorageLoader extends ResourceLoader {
             readFiles(namespace, RECIPES_FOLDER, (relative, file, attrs) -> {
                 if (isValidFile(file.toFile())) return FileVisitResult.CONTINUE;
                 final var namespacedKey = keyFromFile(namespace, relative);
-                if (isReplaceData() || !customCrafting.getRegistries().getRecipes().has(namespacedKey)) {
+                if (isReplaceData() || !staging.containsKey(namespacedKey)) {
                     executeTask(() -> {
                         try {
                             var injectableValues = new InjectableValues.Std();
@@ -560,7 +566,7 @@ public class LocalStorageLoader extends ResourceLoader {
                             injectableValues.addValue("customcrafting", customCrafting);
 
                             CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(file.toFile());
-                            customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(namespacedKey, recipe);
+                            staging.put(namespacedKey, recipe);
                         } catch (IOException e) {
                             if (e.getCause() instanceof MissingImplementationException missingDependencyException) {
                                 // Defer this recipe: the required plugin integration hasn't registered yet.
@@ -584,8 +590,8 @@ public class LocalStorageLoader extends ResourceLoader {
 
     private class LegacyDataLoader extends OldDataLoader {
 
-        private LegacyDataLoader(String[] dirs) {
-            super(dirs);
+        private LegacyDataLoader(String[] dirs, Map<NamespacedKey, CustomRecipe<?>> staging) {
+            super(dirs, staging);
         }
 
         @Override
@@ -602,8 +608,8 @@ public class LocalStorageLoader extends ResourceLoader {
 
     private class OldDataLoader extends DataLoader {
 
-        private OldDataLoader(String[] dirs) {
-            super(dirs);
+        private OldDataLoader(String[] dirs, Map<NamespacedKey, CustomRecipe<?>> staging) {
+            super(dirs, staging);
         }
 
         protected void load() {
@@ -641,11 +647,11 @@ public class LocalStorageLoader extends ResourceLoader {
                 var name = file.getName();
                 if (isValidFile(file)) continue;
                 var namespacedKey = new NamespacedKey(customCrafting, namespace + "/" + name.substring(0, name.lastIndexOf(".")));
-                if (!customCrafting.getRegistries().getRecipes().has(namespacedKey)) {
+                if (!staging.containsKey(namespacedKey)) {
                     executeTask(() -> {
                         try {
                             CustomRecipe<?> recipe = loader.getInstance(namespacedKey, objectMapper.readTree(file));
-                            customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(namespacedKey, recipe);
+                            staging.put(namespacedKey, recipe);
                         } catch (IOException e) {
                             if (e.getCause() instanceof MissingImplementationException) {
                                 // Defer this recipe: the required plugin integration hasn't registered yet.

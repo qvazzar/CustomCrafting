@@ -35,6 +35,7 @@ import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.settings.AdvancedRecipeSettings;
+import me.wolfyscript.customcrafting.utils.NamespacedKeyUtils;
 import me.wolfyscript.utilities.api.WolfyUtilCore;
 import me.wolfyscript.utilities.api.inventory.custom_items.CustomItem;
 import me.wolfyscript.utilities.registry.Registries;
@@ -205,7 +206,11 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     /**
      * Synchronizes the Bukkit recipes of all current recipes.
      * Recipes that did not change are not touched.
+     *
+     * @deprecated The Bukkit recipes are synchronized after applying loaded recipes via
+     * {@link #applyLoadedRecipes(Map)} or {@link #registerLoadedRecipe(NamespacedKey, CustomRecipe)}.
      */
+    @Deprecated
     public void reloadRecipesOnce() {
         if (Bukkit.isPrimaryThread()) {
             bukkitRecipeSynchronizer.sync(values());
@@ -213,6 +218,53 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
             var recipes = new ArrayList<>(values());
             Bukkit.getScheduler().runTask(customCrafting, () -> bukkitRecipeSynchronizer.sync(recipes));
         }
+    }
+
+    /**
+     * Applies the recipes of a completed data load to this registry in one step.
+     * <p>
+     * Recipes of the {@link NamespacedKeyUtils#NAMESPACE CustomCrafting} namespace that are missing from the loaded recipes
+     * are removed, and the loaded recipes are added or replace their previous version. Recipes of other namespaces are
+     * left untouched. The caches, player availability, and Bukkit recipes are updated once at the end.
+     * </p>
+     *
+     * <p>This must be called on the primary thread!</p>
+     *
+     * @param loadedRecipes The recipes that were loaded, mapped by their key.
+     */
+    public synchronized void applyLoadedRecipes(Map<NamespacedKey, CustomRecipe<?>> loadedRecipes) {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "Recipes can only be applied on the primary thread!");
+        int removed = 0;
+        for (NamespacedKey key : new ArrayList<>(keySet())) {
+            if (key.getNamespace().equalsIgnoreCase(NamespacedKeyUtils.NAMESPACE) && !loadedRecipes.containsKey(key)) {
+                this.map.remove(key);
+                removed++;
+            }
+        }
+        for (Map.Entry<NamespacedKey, CustomRecipe<?>> entry : loadedRecipes.entrySet()) {
+            registerNoUpdateSilent(entry.getKey(), entry.getValue());
+        }
+        updateCache();
+        updateAvailability(values());
+        bukkitRecipeSynchronizer.sync(values());
+        customCrafting.getLogger().info(String.format("Applied loaded recipes: %d loaded/replaced, %d removed", loadedRecipes.size(), removed));
+    }
+
+    /**
+     * Adds a single loaded recipe to the registry and updates its caches, availability, and Bukkit recipe.
+     * Used for recipes that are loaded after the initial data load, e.g. recipes that were deferred until a plugin integration became available.
+     *
+     * <p>This must be called on the primary thread!</p>
+     *
+     * @param namespacedKey The key of the recipe.
+     * @param recipe        The recipe to add.
+     */
+    public synchronized void registerLoadedRecipe(NamespacedKey namespacedKey, CustomRecipe<?> recipe) {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "Recipes can only be applied on the primary thread!");
+        registerNoUpdateSilent(namespacedKey, recipe);
+        updateCache(namespacedKey);
+        updateAvailability(List.of(recipe));
+        bukkitRecipeSynchronizer.sync(recipe);
     }
 
     /**
