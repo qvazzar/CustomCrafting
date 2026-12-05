@@ -87,6 +87,13 @@ public class MergeOption {
         this.slots = slots;
     }
 
+    /**
+     * @return The {@link MergeAdapter}s of this option.
+     */
+    public List<MergeAdapter> getAdapters() {
+        return adapters;
+    }
+
     @JsonProperty("adapters")
     public void setAdapters(List<MergeAdapter> adapters) {
         this.adapters = adapters;

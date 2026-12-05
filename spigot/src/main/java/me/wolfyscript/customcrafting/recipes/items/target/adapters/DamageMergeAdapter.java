@@ -91,6 +91,10 @@ public class DamageMergeAdapter extends MergeAdapter {
         this.keepWear = keepWear;
     }
 
+    public boolean isRepairBonus() {
+        return repairBonus;
+    }
+
     @Override
     public ItemStack merge(RecipeData<?> recipeData, @Nullable Player player, @Nullable Block block, StackReference resultReference, ItemStack result) {
         return tryApplyToPluginItem(recipeData, result).orElseGet(() -> {

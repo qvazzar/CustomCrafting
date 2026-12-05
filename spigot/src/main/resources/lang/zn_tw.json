@@ -1966,6 +1966,28 @@
             ]
           }
         },
+        "keep_wear": {
+          "enabled": {
+            "name": "<green>✔ </green><gold><b>Keep Wear</b></gold>",
+            "lore": [
+              "<yellow>The result inherits the wear of the ingredients</yellow>",
+              "<yellow>(e.g. 300/700 -> 800/1200).</yellow>",
+              "<red>EI quests and variables are not transferred.</red>",
+              "",
+              "<grey>[<green>Click</green>] Disable keep wear</grey>"
+            ]
+          },
+          "disabled": {
+            "name": "<red>❌ </red><gold><b>Keep Wear</b></gold>",
+            "lore": [
+              "<grey>The result does not inherit the wear</grey>",
+              "<grey>of the ingredients.</grey>",
+              "<red>EI quests and variables are not transferred.</red>",
+              "",
+              "<grey>[<green>Click</green>] Keep the wear of the ingredients</grey>"
+            ]
+          }
+        },
         "vanilla_book": {
           "vanilla_book_discover": {
             "name": "<grey><b>\u274F </b></grey><gold><b>原版知識之書</b></gold>",

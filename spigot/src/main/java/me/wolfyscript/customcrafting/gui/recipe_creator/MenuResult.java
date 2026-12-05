@@ -53,7 +53,7 @@ public class MenuResult extends CCWindow {
             guiHandler.openWindow("tag_settings");
             return true;
         })).register();
-        getButtonBuilder().dummy("target").state(s -> s.icon(Material.ARROW)).register();
+        registerButton(new ButtonKeepWear());
         getButtonBuilder().dummy("extensions").state(s -> s.icon(Material.COMMAND_BLOCK)).register();
     }
 
@@ -65,7 +65,7 @@ public class MenuResult extends CCWindow {
         for (int i = 0; i < 36; i++) {
             update.setButton(9 + i, "variant_container_" + i);
         }
-        update.setButton(47, "target");
+        update.setButton(47, ClusterRecipeCreator.KEEP_WEAR.getKey());
         update.setButton(49, "extensions");
         update.setButton(51, "tags");
 

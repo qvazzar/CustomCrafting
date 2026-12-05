@@ -40,7 +40,7 @@ public class ResultTarget {
 
     private final List<MergeOption> mergeOptions;
 
-    protected ResultTarget() {
+    public ResultTarget() {
         this.mergeOptions = new ArrayList<>();
     }
 
@@ -77,5 +77,11 @@ public class ResultTarget {
         return this;
     }
 
+    /**
+     * @return The {@link MergeOption}s of this target.
+     */
+    public List<MergeOption> getMergeOptions() {
+        return mergeOptions;
+    }
 
 }
