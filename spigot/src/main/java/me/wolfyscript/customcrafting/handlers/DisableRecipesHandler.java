@@ -28,7 +28,6 @@ import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
-import org.bukkit.Keyed;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Recipe;
 
@@ -97,11 +96,7 @@ public class DisableRecipesHandler {
             return;
         }
         recipes.add(namespacedKey);
-        if (recipe instanceof ICustomVanillaRecipe<?>) {
-            Bukkit.removeRecipe(new org.bukkit.NamespacedKey(namespacedKey.getNamespace(), namespacedKey.getKey()));
-            Bukkit.removeRecipe(ICustomVanillaRecipe.toDisplayKey(namespacedKey).bukkit());
-            Bukkit.removeRecipe(ICustomVanillaRecipe.toPlaceholder(namespacedKey).bukkit());
-        }
+        customCrafting.getRegistries().getRecipes().getBukkitRecipeSynchronizer().sync(recipe);
         saveDisabledRecipes();
     }
 
@@ -111,17 +106,8 @@ public class DisableRecipesHandler {
      * @param recipe The recipe to enable.
      */
     public void enableRecipe(CustomRecipe<?> recipe) {
-        var namespacedKey = recipe.getNamespacedKey();
-        // Unavailable recipes must not be registered in Bukkit; they are handled by the recipe registry.
-        if (!customCrafting.getRegistries().getRecipes().isUnavailable(namespacedKey) && recipe instanceof ICustomVanillaRecipe<?> customVanillaRecipe) {
-            for (Recipe bukkitRecipe : customVanillaRecipe.createBukkitRecipes()) {
-                if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
-                    Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
-                }
-                Bukkit.addRecipe(bukkitRecipe);
-            }
-        }
-        recipes.remove(namespacedKey);
+        recipes.remove(recipe.getNamespacedKey());
+        customCrafting.getRegistries().getRecipes().getBukkitRecipeSynchronizer().sync(recipe);
         saveDisabledRecipes();
     }
 

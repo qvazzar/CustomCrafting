@@ -121,7 +121,9 @@ public class DataHandler implements Listener {
 
     public void loadRecipesAndItems() {
         load();
-        customCrafting.getRegistries().getRecipes().updateAvailability(customCrafting.getRegistries().getRecipes().values());
+        var recipes = customCrafting.getRegistries().getRecipes();
+        recipes.updateAvailability(recipes.values());
+        recipes.getBukkitRecipeSynchronizer().sync(recipes.values());
         configHandler.getRecipeBookConfig().index(customCrafting);
     }
 

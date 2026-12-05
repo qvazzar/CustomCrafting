@@ -41,10 +41,8 @@ import me.wolfyscript.utilities.registry.Registries;
 import me.wolfyscript.utilities.registry.RegistrySimple;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
-import org.bukkit.Keyed;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.Recipe;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -59,6 +57,7 @@ import java.util.stream.Stream;
 public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
 
     private final CustomCrafting customCrafting;
+    private final BukkitRecipeSynchronizer bukkitRecipeSynchronizer;
 
     private final Map<String, List<CustomRecipe<?>>> BY_NAMESPACE = new HashMap<>();
     private final Map<String, List<CustomRecipe<?>>> BY_GROUP = new HashMap<>();
@@ -74,6 +73,14 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     RegistryRecipes(CustomCrafting customCrafting, Registries registries) {
         super(new NamespacedKey(customCrafting, "recipe/recipes"), registries);
         this.customCrafting = customCrafting;
+        this.bukkitRecipeSynchronizer = new BukkitRecipeSynchronizer(customCrafting);
+    }
+
+    /**
+     * @return The synchronizer that is responsible for the Bukkit recipes of the custom recipes.
+     */
+    public BukkitRecipeSynchronizer getBukkitRecipeSynchronizer() {
+        return bukkitRecipeSynchronizer;
     }
 
     public boolean has(NamespacedKey namespacedKey) {
@@ -136,10 +143,15 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         var keys = new NamespacedKey[recipes.size()];
         for (int i = 0; i < recipes.size(); i++) {
             var recipe = recipes.get(i);
-            registerNoUpdate(recipe.getNamespacedKey(), recipe);
+            registerNoUpdateSilent(recipe.getNamespacedKey(), recipe);
             keys[i] = recipe.getNamespacedKey();
         }
         updateCache(keys);
+        if (Bukkit.isPrimaryThread()) {
+            recipes.forEach(bukkitRecipeSynchronizer::sync);
+        } else {
+            Bukkit.getScheduler().runTask(customCrafting, () -> recipes.forEach(bukkitRecipeSynchronizer::sync));
+        }
     }
 
     @Override
@@ -160,31 +172,21 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
         this.map.remove(namespacedKey);
         super.register(namespacedKey, value);
-        scheduleBukkitRecipe(namespacedKey, value);
+        scheduleBukkitRecipe(value);
     }
 
     /**
-     * Schedules the registration of the recipe in the Bukkit recipe manager, if it is a visible vanilla recipe and not disabled.
+     * Synchronizes the Bukkit recipe of the recipe.
+     * The call is deferred to the next tick when it is not made on the primary thread,
+     * because the synchronizer must only touch the Bukkit recipe manager on the primary thread.
      *
-     * @param namespacedKey The key of the recipe.
-     * @param value         The recipe to register.
+     * @param value The recipe to synchronize.
      */
-    private void scheduleBukkitRecipe(NamespacedKey namespacedKey, CustomRecipe<?> value) {
-        if (value instanceof ICustomVanillaRecipe<?> vanillaRecipe && !value.isDisabled()) {
-            Bukkit.getScheduler().runTask(customCrafting, () -> {
-                try {
-                    for (Recipe bukkitRecipe : vanillaRecipe.createBukkitRecipes()) {
-                        if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
-                            Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
-                        }
-                        if (!Bukkit.addRecipe(bukkitRecipe)) {
-                            customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", namespacedKey));
-                        }
-                    }
-                } catch (Exception ex) {
-                    customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", namespacedKey, ex.getMessage()));
-                }
-            });
+    private void scheduleBukkitRecipe(CustomRecipe<?> value) {
+        if (Bukkit.isPrimaryThread()) {
+            bukkitRecipeSynchronizer.sync(value);
+        } else {
+            Bukkit.getScheduler().runTask(customCrafting, () -> bukkitRecipeSynchronizer.sync(value));
         }
     }
 
@@ -201,25 +203,15 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     }
 
     /**
-     * Registers the Bukkit recipes of all current enabled recipes.
-     * Called once at the end of a batch reload.
+     * Synchronizes the Bukkit recipes of all current recipes.
+     * Recipes that did not change are not touched.
      */
     public void reloadRecipesOnce() {
-        for (CustomRecipe<?> recipe : this.map.values()) {
-            if (recipe instanceof ICustomVanillaRecipe<?> vanilla && !recipe.isDisabled()) {
-                try {
-                    for (Recipe bukkitRecipe : vanilla.createBukkitRecipes()) {
-                        if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
-                            Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
-                        }
-                        if (!Bukkit.addRecipe(bukkitRecipe)) {
-                            customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", recipe.getNamespacedKey()));
-                        }
-                    }
-                } catch (Exception ex) {
-                    customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", recipe.getNamespacedKey(), ex.getMessage()));
-                }
-            }
+        if (Bukkit.isPrimaryThread()) {
+            bukkitRecipeSynchronizer.sync(values());
+        } else {
+            var recipes = new ArrayList<>(values());
+            Bukkit.getScheduler().runTask(customCrafting, () -> bukkitRecipeSynchronizer.sync(recipes));
         }
     }
 
@@ -282,7 +274,7 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
                 recipes.add(recipe);
             }
         }
-        updateAvailability(recipes).forEach(recipe -> scheduleBukkitRecipe(recipe.getNamespacedKey(), recipe));
+        updateAvailability(recipes).forEach(this::scheduleBukkitRecipe);
     }
 
     private static String formatFaults(VerificationResult<?> result) {
@@ -687,7 +679,6 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     }
 
     private void removeBukkitRecipe(NamespacedKey namespacedKey) {
-        Bukkit.removeRecipe(ICustomVanillaRecipe.toPlaceholder(namespacedKey).bukkit());
-        Bukkit.removeRecipe(ICustomVanillaRecipe.toDisplayKey(namespacedKey).bukkit());
+        bukkitRecipeSynchronizer.remove(namespacedKey);
     }
 }
