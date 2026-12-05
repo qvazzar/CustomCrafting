@@ -49,6 +49,7 @@ public class DamageMergeAdapter extends MergeAdapter {
 
     private final List<DamagePluginAdapter> adapters = new ArrayList<>();
     private boolean repairBonus = false;
+    private boolean keepWear = false;
     private int additionalDamage = 0;
     private final WolfyUtilCore core;
 
@@ -62,6 +63,7 @@ public class DamageMergeAdapter extends MergeAdapter {
         super(adapter);
         this.additionalDamage = adapter.additionalDamage;
         this.repairBonus = adapter.repairBonus;
+        this.keepWear = adapter.keepWear;
         this.core = WolfyUtilCore.getInstance();
         initAdapters();
     }
@@ -81,24 +83,46 @@ public class DamageMergeAdapter extends MergeAdapter {
         this.additionalDamage = additionalDamage;
     }
 
+    public boolean isKeepWear() {
+        return keepWear;
+    }
+
+    public void setKeepWear(boolean keepWear) {
+        this.keepWear = keepWear;
+    }
+
     @Override
     public ItemStack merge(RecipeData<?> recipeData, @Nullable Player player, @Nullable Block block, StackReference resultReference, ItemStack result) {
         return tryApplyToPluginItem(recipeData, result).orElseGet(() -> {
             var meta = result.getItemMeta();
-            ((Damageable) meta).setDamage(calculateDamage(recipeData, result.getType().getMaxDurability()));
-            result.setItemMeta(meta);
+            int maxDamage = getMaxDamage(result);
+            if (meta instanceof Damageable damageable && maxDamage > 0) {
+                damageable.setDamage(calculateDamage(recipeData, maxDamage));
+                result.setItemMeta(damageable);
+            }
             return result;
         });
     }
 
+    private int getMaxDamage(ItemStack stack) {
+        var meta = stack.getItemMeta();
+        return meta instanceof Damageable damageable && damageable.hasMaxDamage() ? damageable.getMaxDamage() : stack.getType().getMaxDurability();
+    }
+
     private int calculateDamage(RecipeData<?> recipeData, final int maxDur) {
         int totalDurability = 0;
+        int totalWear = 0;
         for (IngredientData data : recipeData.getBySlots(slots)) {
-            totalDurability += maxDur - tryGetDamageFromPlugins(data.itemStack()).orElseGet(() -> data.itemStack().getItemMeta() instanceof Damageable damageable ? damageable.getDamage() : 0);
+            Optional<Integer> damageFromPlugins = tryGetDamageFromPlugins(data.itemStack());
+            int damage = damageFromPlugins.orElseGet(() -> data.itemStack().getItemMeta() instanceof Damageable damageable ? damageable.getDamage() : 0);
+            int ingredientMaxDur = damageFromPlugins.isPresent() ? maxDur : getMaxDamage(data.itemStack());
+            totalDurability += ingredientMaxDur - damage;
+            totalWear += damage;
         }
+        int damage = keepWear ? totalWear : maxDur - totalDurability;
         return Math.min(
                 Math.max(
-                        (maxDur - totalDurability) + additionalDamage - (repairBonus ? (int) Math.floor(maxDur / 20d) : 0),
+                        damage + additionalDamage - (repairBonus ? (int) Math.floor(maxDur / 20d) : 0),
                         0
                 ),
                 maxDur

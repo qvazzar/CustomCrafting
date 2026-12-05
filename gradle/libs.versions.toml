@@ -17,7 +17,7 @@ jfrog = "5.2.0"
 
 ## Spigot specific dependencies
 papermc = "1.21.8-R0.1-SNAPSHOT"
-wolfyutils = "4.19.1.3-ELY"
+wolfyutils = "4.19.1.4-ELY"
 nbtapi = "2.14.1"
 mythic = "5.3.5"
 placeholderapi = "2.11.6"
