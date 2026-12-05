@@ -45,6 +45,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -149,29 +150,68 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         this.register(value.getNamespacedKey(), value);
     }
 
-    public void registerNoUpdate(NamespacedKey namespacedKey, CustomRecipe<?> value) {
+    public synchronized void registerNoUpdate(NamespacedKey namespacedKey, CustomRecipe<?> value) {
         Preconditions.checkArgument(namespacedKey != null, "Invalid NamespacedKey! The namespaced key cannot be null!");
         Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
-        removeNoUpdate(namespacedKey);
+        this.map.remove(namespacedKey);
         super.register(namespacedKey, value);
         if (value instanceof ICustomVanillaRecipe<?> vanillaRecipe && !value.isDisabled()) {
             Bukkit.getScheduler().runTask(customCrafting, () -> {
                 try {
                     Recipe bukkitRecipe = vanillaRecipe.getVanillaRecipe();
                     if (bukkitRecipe != null) {
-                        // In some cases the recipe seems to still exist? In that case remove it and then add it again
                         if (Bukkit.getRecipe(((Keyed) bukkitRecipe).getKey()) != null) {
                             Bukkit.removeRecipe(((Keyed) bukkitRecipe).getKey());
                         }
-                        if (Bukkit.addRecipe(bukkitRecipe)) {
+                        if (ICustomVanillaRecipe.addRecipeSilent(bukkitRecipe)) {
                             return;
                         }
                         customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", namespacedKey));
                     }
-                } catch (IllegalArgumentException | IllegalStateException ex) {
+                } catch (Exception ex) {
                     customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", namespacedKey, ex.getMessage()));
                 }
             });
+        }
+    }
+
+    /**
+     * Like {@link #registerNoUpdate(NamespacedKey, CustomRecipe)} but does NOT schedule
+     * any Bukkit recipe sync task. Used during batch reload ({@code /cc reload})
+     * where {@link #reloadRecipesOnce()} is called once at the end.
+     */
+    public synchronized void registerNoUpdateSilent(NamespacedKey namespacedKey, CustomRecipe<?> value) {
+        Preconditions.checkArgument(namespacedKey != null, "Invalid NamespacedKey! The namespaced key cannot be null!");
+        Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
+        this.map.remove(namespacedKey);
+        super.register(namespacedKey, value);
+    }
+
+    /**
+     * Registers all current recipes in the Bukkit RecipeManager (via silent add) and
+     * triggers a single reloadRecipes() call to sync them to all online players.
+     * Called once at the end of a batch reload (Phase 4).
+     */
+    public void reloadRecipesOnce() {
+        for (CustomRecipe<?> recipe : this.map.values()) {
+            if (recipe instanceof ICustomVanillaRecipe<?> vanilla && !recipe.isDisabled()) {
+                try {
+                    Recipe bukkitRecipe = vanilla.getVanillaRecipe();
+                    if (bukkitRecipe != null && !ICustomVanillaRecipe.addRecipeSilent(bukkitRecipe)) {
+                        customCrafting.getLogger().warning(String.format("Didn't add recipe '%s' to Bukkit! Most likely already exists!", recipe.getNamespacedKey()));
+                    }
+                } catch (Exception ex) {
+                    customCrafting.getLogger().warning(String.format("Failed to add recipe '%s' to Bukkit: %s", recipe.getNamespacedKey(), ex.getMessage()));
+                }
+            }
+        }
+        try {
+            Method getServer = Bukkit.getServer().getClass().getDeclaredMethod("getServer");
+            getServer.setAccessible(true);
+            Object minecraftServer = getServer.invoke(Bukkit.getServer());
+            Object playerList = minecraftServer.getClass().getMethod("getPlayerList").invoke(minecraftServer);
+            playerList.getClass().getMethod("reloadRecipes").invoke(playerList);
+        } catch (Exception ignored) {
         }
     }
 

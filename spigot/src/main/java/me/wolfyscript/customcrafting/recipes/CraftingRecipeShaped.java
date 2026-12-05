@@ -91,7 +91,7 @@ public class CraftingRecipeShaped extends AbstractRecipeShaped<CraftingRecipeSha
             if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null) {
                 Bukkit.removeRecipe(placeholderRecipe.getKey());
             }
-            Bukkit.addRecipe(placeholderRecipe);
+            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
 
             // Return display recipe
             var recipe = new org.bukkit.inventory.ShapedRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack());

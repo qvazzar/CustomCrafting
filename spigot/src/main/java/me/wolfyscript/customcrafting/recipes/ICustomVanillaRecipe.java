@@ -24,7 +24,10 @@ package me.wolfyscript.customcrafting.recipes;
 
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.JsonIgnore;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import org.bukkit.Bukkit;
 import org.bukkit.inventory.Recipe;
+
+import java.lang.reflect.Method;
 
 public interface ICustomVanillaRecipe<T extends Recipe> {
 
@@ -45,6 +48,21 @@ public interface ICustomVanillaRecipe<T extends Recipe> {
 
     @JsonIgnore
     void setAutoDiscover(boolean autoDiscover);
+
+    /**
+     * Adds a recipe to Bukkit without triggering reloadRecipes() / sending packets to players.
+     * Uses Paper's CraftServer.addRecipe(recipe, false) via reflection.
+     * Falls back to Bukkit.addRecipe() if unavailable.
+     */
+    static boolean addRecipeSilent(Recipe recipe) {
+        try {
+            Method addRecipe = Bukkit.getServer().getClass().getDeclaredMethod("addRecipe", Recipe.class, boolean.class);
+            addRecipe.setAccessible(true);
+            return (boolean) addRecipe.invoke(Bukkit.getServer(), recipe, false);
+        } catch (Exception e) {
+            return Bukkit.addRecipe(recipe);
+        }
+    }
 
     static NamespacedKey toPlaceholder(NamespacedKey recipeID) {
         return new NamespacedKey(recipeID.getNamespace(), PLACEHOLDER_PREFIX + recipeID.getKey());

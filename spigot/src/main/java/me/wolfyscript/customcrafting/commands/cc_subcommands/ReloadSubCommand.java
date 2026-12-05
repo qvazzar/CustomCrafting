@@ -38,6 +38,7 @@ import me.wolfyscript.lib.net.kyori.adventure.text.format.NamedTextColor;
 import me.wolfyscript.utilities.api.WolfyUtilities;
 import me.wolfyscript.utilities.registry.RegistryCustomItem;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -45,8 +46,13 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 
 public class ReloadSubCommand extends AbstractSubCommand {
+
+    private final AtomicBoolean reloading = new AtomicBoolean(false);
 
     public ReloadSubCommand(CustomCrafting customCrafting) {
         super("reload", new ArrayList<>(), customCrafting);
@@ -54,34 +60,59 @@ public class ReloadSubCommand extends AbstractSubCommand {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull String var3, @NotNull String[] var4) {
-        WolfyUtilities api = customCrafting.getApi();
         if (sender instanceof Player p && !ChatUtils.checkPerm(p, "customcrafting.cmd.reload")) {
             return true;
         }
-        var invAPI = api.getInventoryAPI(CCCache.class);
+        if (!reloading.compareAndSet(false, true)) {
+            sendMessage(sender, Component.text("Reload already in progress!", NamedTextColor.RED));
+            return true;
+        }
+
+        WolfyUtilities api = customCrafting.getApi();
         var configHandler = customCrafting.getConfigHandler();
-        var dataHandler = customCrafting.getDataHandler();
-        sendMessage(sender, Component.text("Unloading Languages...", NamedTextColor.YELLOW));
-        customCrafting.getApi().getLanguageAPI().unregisterLanguages();
-        sendMessage(sender, Component.text("Unloading Recipes...", NamedTextColor.YELLOW));
-        //Unregister recipes
-        RegistryRecipes registryRecipes = customCrafting.getRegistries().getRecipes();
-        registryRecipes.removeAll(registryRecipes.get(NamespacedKeyUtils.NAMESPACE).stream().map(CustomRecipe::getNamespacedKey).toArray(NamespacedKey[]::new));
-        sendMessage(sender, Component.text("Unloading Items...", NamedTextColor.YELLOW));
-        //Unregister items
-        RegistryCustomItem registryCustomItem = customCrafting.getApi().getRegistries().getCustomItems();
-        registryCustomItem.get(NamespacedKeyUtils.NAMESPACE).forEach(customItem -> registryCustomItem.remove(customItem.getNamespacedKey()));
-        //Load new data
-        sendMessage(sender, Component.text("Reloading Config...", NamedTextColor.YELLOW));
-        configHandler.load();
-        sendMessage(sender, Component.text("Loading Recipe & Items...", NamedTextColor.YELLOW));
-        dataHandler.load();
-        configHandler.getRecipeBookConfig().index(customCrafting);
-        sendMessage(sender, Component.text("Reloading GUIs", NamedTextColor.YELLOW));
-        ((MenuRecipeOverview) invAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW)).reset();
-        ((MenuCategoryOverview) invAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW)).reset();
-        invAPI.reset();
-        sendMessage(sender, Component.text("Reload done!", NamedTextColor.GREEN));
+
+        CompletableFuture<Void> chain = CompletableFuture.runAsync(() -> {
+            // Phase 1: Languages + Config (I/O, async-safe)
+            sendMessage(sender, "Unloading Languages...");
+            api.getLanguageAPI().unregisterLanguages();
+
+            sendMessage(sender, "Reloading Config...");
+            configHandler.load();
+        }).thenCompose(v -> completeOnMainThread(() -> {
+            // Phase 2: Bukkit operations (must run on main thread)
+            sendMessage(sender, "Unloading Recipes...");
+            RegistryRecipes registryRecipes = customCrafting.getRegistries().getRecipes();
+            registryRecipes.removeAll(registryRecipes.get(NamespacedKeyUtils.NAMESPACE).stream().map(CustomRecipe::getNamespacedKey).toArray(NamespacedKey[]::new));
+
+            sendMessage(sender, "Unloading Items...");
+            RegistryCustomItem registryCustomItem = customCrafting.getApi().getRegistries().getCustomItems();
+            registryCustomItem.get(NamespacedKeyUtils.NAMESPACE).forEach(customItem -> registryCustomItem.remove(customItem.getNamespacedKey()));
+        })).thenRunAsync(() -> {
+            // Phase 3: Data loading (I/O heavy) — awaitTermination blocks THIS async thread
+            sendMessage(sender, "Loading Recipe & Items...");
+            customCrafting.getDataHandler().load();
+            configHandler.getRecipeBookConfig().index(customCrafting);
+        }).thenCompose(v -> completeOnMainThread(() -> {
+            // Phase 4: Sync all recipes to players (one reload) + GUI reset
+            sendMessage(sender, "Syncing recipes to players...");
+            customCrafting.getRegistries().getRecipes().reloadRecipesOnce();
+
+            sendMessage(sender, "Reloading GUIs");
+            var invAPI = api.getInventoryAPI(CCCache.class);
+            ((MenuRecipeOverview) invAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW)).reset();
+            ((MenuCategoryOverview) invAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW)).reset();
+            invAPI.reset();
+            sendMessage(sender, "Reload done!");
+        }));
+
+        chain.whenComplete((result, ex) -> {
+            if (ex != null) {
+                customCrafting.getLogger().log(Level.SEVERE, "Reload failed: ", ex);
+                sendMessage(sender, Component.text("Reload failed! Check console.", NamedTextColor.RED));
+            }
+            reloading.set(false);
+        });
+
         return true;
     }
 
@@ -91,6 +122,23 @@ public class ReloadSubCommand extends AbstractSubCommand {
         } else {
             customCrafting.getLogger().info(message.content());
         }
+    }
+
+    private void sendMessage(CommandSender sender, String text) {
+        sendMessage(sender, Component.text(text, NamedTextColor.YELLOW));
+    }
+
+    private CompletableFuture<Void> completeOnMainThread(Runnable runnable) {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        Bukkit.getScheduler().runTask(customCrafting, () -> {
+            try {
+                runnable.run();
+                future.complete(null);
+            } catch (Exception e) {
+                future.completeExceptionally(e);
+            }
+        });
+        return future;
     }
 
     @Override

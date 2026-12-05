@@ -85,7 +85,7 @@ public class CraftingRecipeShapeless extends AbstractRecipeShapeless<CraftingRec
             if(Bukkit.getRecipe(placeholderShapelessRecipe.getKey())!=null)
                 Bukkit.removeRecipe(placeholderShapelessRecipe.getKey());
 
-            Bukkit.addRecipe(placeholderShapelessRecipe);
+            ICustomVanillaRecipe.addRecipeSilent(placeholderShapelessRecipe);
 
             // Return display recipe
             var shapelessRecipe = new org.bukkit.inventory.ShapelessRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack());

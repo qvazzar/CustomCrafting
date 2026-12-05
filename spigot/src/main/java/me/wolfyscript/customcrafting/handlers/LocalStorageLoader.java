@@ -78,6 +78,11 @@ public class LocalStorageLoader extends ResourceLoader {
     private final DataSettings dataSettings;
     private ExecutorService executor;
 
+    // Recipes that failed to load due to MissingImplementationException (e.g. plugin integration not yet loaded).
+    // Retried asynchronously when PluginIntegrationEnableEvent fires via validatePending().
+    private final List<NamespacedKey> deferredRecipeKeys = new ArrayList<>();
+    private final Map<NamespacedKey, File> deferredRecipeFiles = new ConcurrentHashMap<>();
+
     protected LocalStorageLoader(CustomCrafting customCrafting) {
         super(customCrafting, new NamespacedKey(customCrafting, "local_loader"));
         this.dataSettings = customCrafting.getConfigHandler().getConfig().getDataSettings();
@@ -214,6 +219,44 @@ public class LocalStorageLoader extends ResourceLoader {
 
     @Override
     protected int validatePending(PluginIntegration pluginIntegration) {
+        // Retry deferred recipes that failed with MissingImplementationException.
+        // This happens when a plugin integration (e.g. ExecutableBlocks) wasn't loaded yet
+        // during the initial recipe loading. Now that it has loaded, try to parse and register them.
+        List<NamespacedKey> toRetry;
+        synchronized (deferredRecipeKeys) {
+            toRetry = new ArrayList<>(deferredRecipeKeys);
+            deferredRecipeKeys.clear();
+        }
+        if (!toRetry.isEmpty()) {
+            api.getConsole().getLogger().info("[LOCAL] Retrying " + toRetry.size() + " deferred recipe(s) after plugin integration enabled...");
+            TypeReference<CustomRecipe<?>> recipeTypeRef = new TypeReference<>() {};
+            for (NamespacedKey key : toRetry) {
+                File recipeFile = deferredRecipeFiles.remove(key);
+                if (recipeFile == null || !recipeFile.exists()) continue;
+                Bukkit.getScheduler().runTaskAsynchronously(customCrafting, () -> {
+                    try {
+                        var injectableValues = new InjectableValues.Std();
+                        injectableValues.addValue("key", key);
+                        injectableValues.addValue("customcrafting", customCrafting);
+                        CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(recipeFile);
+                        customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(key, recipe);
+                        api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
+                    } catch (IOException e) {
+                        if (e.getCause() instanceof MissingImplementationException) {
+                            // Still missing the dependency; defer again until the next integration enables.
+                            synchronized (deferredRecipeKeys) {
+                                deferredRecipeKeys.add(key);
+                                deferredRecipeFiles.put(key, recipeFile);
+                            }
+                        } else {
+                            ChatUtils.sendRecipeItemLoadingError(PREFIX, key.getNamespace(), key.getKey(), e);
+                            markFailed(key);
+                        }
+                    }
+                });
+            }
+        }
+
         var validRecipes = new ArrayList<CustomRecipe<?>>(recipeDependencies.size());
 
         for (CustomRecipe<?> customRecipe : recipeDependencies.keySet()) {
@@ -511,13 +554,18 @@ public class LocalStorageLoader extends ResourceLoader {
                             injectableValues.addValue("customcrafting", customCrafting);
 
                             CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(file.toFile());
-                            customCrafting.getRegistries().getRecipes().registerNoUpdate(namespacedKey, recipe);
+                            customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(namespacedKey, recipe);
                         } catch (IOException e) {
-                            markFailed(namespacedKey);
-
                             if (e.getCause() instanceof MissingImplementationException missingDependencyException) {
+                                // Defer this recipe: the required plugin integration hasn't registered yet.
+                                // It will be retried when PluginIntegrationEnableEvent fires (via validatePending()).
+                                synchronized (deferredRecipeKeys) {
+                                    deferredRecipeKeys.add(namespacedKey);
+                                    deferredRecipeFiles.put(namespacedKey, file.toFile());
+                                }
                                 ChatUtils.sendRecipeItemLoadingError(PREFIX, namespacedKey.getNamespace(), namespacedKey.getKey(), missingDependencyException, false);
                             } else {
+                                markFailed(namespacedKey);
                                 ChatUtils.sendRecipeItemLoadingError(PREFIX, namespacedKey.getNamespace(), namespacedKey.getKey(), e);
                             }
                         }
@@ -591,8 +639,19 @@ public class LocalStorageLoader extends ResourceLoader {
                     executeTask(() -> {
                         try {
                             CustomRecipe<?> recipe = loader.getInstance(namespacedKey, objectMapper.readTree(file));
-                            customCrafting.getRegistries().getRecipes().registerNoUpdate(namespacedKey, recipe);
-                        } catch (IOException | InstantiationException | InvocationTargetException | NoSuchMethodException |
+                            customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(namespacedKey, recipe);
+                        } catch (IOException e) {
+                            if (e.getCause() instanceof MissingImplementationException) {
+                                // Defer this recipe: the required plugin integration hasn't registered yet.
+                                synchronized (deferredRecipeKeys) {
+                                    deferredRecipeKeys.add(namespacedKey);
+                                    deferredRecipeFiles.put(namespacedKey, file);
+                                }
+                            } else {
+                                ChatUtils.sendRecipeItemLoadingError("[LOCAL_OLD] ", namespacedKey.getNamespace(), namespacedKey.getKey(), e);
+                                markFailed(namespacedKey);
+                            }
+                        } catch (InstantiationException | InvocationTargetException | NoSuchMethodException |
                                  IllegalAccessException e) {
                             ChatUtils.sendRecipeItemLoadingError("[LOCAL_OLD] ", namespacedKey.getNamespace(), namespacedKey.getKey(), e);
                             markFailed(namespacedKey);

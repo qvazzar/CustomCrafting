@@ -67,7 +67,7 @@ public class CustomRecipeBlasting extends CustomRecipeCooking<CustomRecipeBlasti
             BlastingRecipe placeholderRecipe = new BlastingRecipe(ICustomVanillaRecipe.toPlaceholder(getNamespacedKey()).bukkit(), getResult().getItemStack(), getMaterialSourceChoice(), getExp(), getCookingTime());
             if(Bukkit.getRecipe(placeholderRecipe.getKey())!=null)
                 Bukkit.removeRecipe(placeholderRecipe.getKey());
-            Bukkit.addRecipe(placeholderRecipe);
+            ICustomVanillaRecipe.addRecipeSilent(placeholderRecipe);
             return new BlastingRecipe(ICustomVanillaRecipe.toDisplayKey(getNamespacedKey()).bukkit(), getResult().getItemStack(), getSourceChoice(), getExp(), getCookingTime());
         }
         return null;
