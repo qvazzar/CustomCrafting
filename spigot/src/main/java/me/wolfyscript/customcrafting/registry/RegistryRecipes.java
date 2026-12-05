@@ -236,9 +236,13 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     public synchronized ApplyResult applyLoadedRecipes(Map<NamespacedKey, CustomRecipe<?>> loadedRecipes) {
         Preconditions.checkState(Bukkit.isPrimaryThread(), "Recipes can only be applied on the primary thread!");
         int removed = 0;
+        var loader = customCrafting.getDataHandler().getActiveLoader();
         for (NamespacedKey key : new ArrayList<>(keySet())) {
             if (key.getNamespace().equalsIgnoreCase(NamespacedKeyUtils.NAMESPACE) && !loadedRecipes.containsKey(key)) {
                 this.map.remove(key);
+                // A deleted recipe must not stay in the availability or invalid lists.
+                unavailableRecipes.remove(key);
+                loader.unmarkInvalid(key);
                 removed++;
             }
         }

@@ -151,7 +151,12 @@ public class DataHandler implements Listener {
      * @return The result of applying the loaded recipes.
      */
     public RegistryRecipes.ApplyResult applyLoadedRecipes() {
-        return customCrafting.getRegistries().getRecipes().applyLoadedRecipes(stagedRecipes);
+        RegistryRecipes.ApplyResult result = customCrafting.getRegistries().getRecipes().applyLoadedRecipes(stagedRecipes);
+        // Availability is updated while applying, so the invalid recipes are reported only afterwards.
+        if (getActiveLoader() instanceof LocalStorageLoader localStorageLoader) {
+            localStorageLoader.printInvalidRecipes();
+        }
+        return result;
     }
 
     /**

@@ -211,7 +211,6 @@ public class LocalStorageLoader extends ResourceLoader {
                 return false;
             }
 
-            printInvalidRecipes();
             printPendingRecipes();
         }
         return true;
@@ -289,7 +288,13 @@ public class LocalStorageLoader extends ResourceLoader {
         return 0;
     }
 
-    private void printInvalidRecipes() {
+    /**
+     * Logs the recipes that are currently marked invalid.
+     * The {@code data.printInvalid} setting controls whether the details of the recipes are logged as well.
+     *
+     * <p>Should be called after the loaded recipes were applied, so the availability of the recipes is up to date.</p>
+     */
+    public void printInvalidRecipes() {
         if (!invalidRecipes.isEmpty()) {
             api.getConsole().getLogger().info(String.format("[LOCAL] %d recipes are invalid!", invalidRecipes.size()));
             if (!dataSettings.printInvalid()) return;
