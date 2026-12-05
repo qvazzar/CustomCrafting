@@ -121,6 +121,7 @@ public class DataHandler implements Listener {
 
     public void loadRecipesAndItems() {
         load();
+        customCrafting.getRegistries().getRecipes().updateAvailability(customCrafting.getRegistries().getRecipes().values());
         configHandler.getRecipeBookConfig().index(customCrafting);
     }
 
@@ -149,6 +150,13 @@ public class DataHandler implements Listener {
                     configHandler.getRecipeBookConfig().index(customCrafting);
                 }
             }));
+        }
+        // Items of the enabled plugin may be available now. Re-check recipes that were unavailable before.
+        // The event may be fired from a plugin's async loading thread, but the validation requires the primary thread.
+        if (Bukkit.isPrimaryThread()) {
+            customCrafting.getRegistries().getRecipes().revalidateUnavailable();
+        } else {
+            Bukkit.getScheduler().runTask(customCrafting, () -> customCrafting.getRegistries().getRecipes().revalidateUnavailable());
         }
     }
 

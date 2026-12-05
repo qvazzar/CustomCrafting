@@ -113,15 +113,37 @@ public abstract class ResourceLoader implements Comparable<ResourceLoader>, Keye
 
     protected abstract int validatePending(PluginIntegration pluginIntegration);
 
-    protected static <T extends CustomRecipe<?>> Optional<VerificationResult<T>> validateRecipe(T recipe) {
+    public static <T extends CustomRecipe<?>> Optional<VerificationResult<T>> validateRecipe(T recipe) {
         var validator = (Verifier<T>) CustomCrafting.inst().getRegistries().getVerifiers().get(recipe.getRecipeType().getNamespacedKey());
         if (validator == null) return Optional.empty();
         return Optional.of(validator.validate(recipe));
     }
 
-    protected void markInvalid(VerificationResult<? extends CustomRecipe<?>> recipe) {
+    /**
+     * Marks the specified recipe as invalid.
+     * A previously recorded entry of the same recipe is replaced, so repeated checks do not create duplicates.
+     *
+     * @param recipe The verification result of the invalid recipe.
+     */
+    public void markInvalid(VerificationResult<? extends CustomRecipe<?>> recipe) {
         synchronized (invalidRecipes) {
+            recipe.value().ifPresent(invalidRecipe -> invalidRecipes.removeIf(existing ->
+                    existing.value().map(existingRecipe -> existingRecipe.getNamespacedKey().equals(invalidRecipe.getNamespacedKey())).orElse(false)
+            ));
             invalidRecipes.add(recipe);
+        }
+    }
+
+    /**
+     * Removes the previously recorded invalid state of the specified recipe, e.g. when it became valid again.
+     *
+     * @param namespacedKey The key of the recipe to remove.
+     */
+    public void unmarkInvalid(NamespacedKey namespacedKey) {
+        synchronized (invalidRecipes) {
+            invalidRecipes.removeIf(existing ->
+                    existing.value().map(recipe -> recipe.getNamespacedKey().equals(namespacedKey)).orElse(false)
+            );
         }
     }
 

@@ -144,7 +144,7 @@ class ButtonContainerRecipeList extends Button<CCCache> {
                     itemB.setType(Material.STONE).addUnsafeEnchantment(Enchantment.FIRE_ASPECT, 0).addItemFlags(ItemFlag.HIDE_ENCHANTS).setDisplayName(ChatColor.BOLD + ChatColor.GRAY.toString() + recipe.getNamespacedKey());
                 }
                 itemB.addLoreLine(bukkitSerializer.serialize(Component.text(recipe.getNamespacedKey().toString(), NamedTextColor.DARK_GRAY)));
-                if (recipe.isDisabled()) {
+                if (customCrafting.getDisableRecipesHandler().getRecipes().contains(recipe.getNamespacedKey())) {
                     itemB.addLoreLine(bukkitSerializer.serialize(langAPI.getComponent("inventories.none.recipe_list.items.lores.disabled")));
                 } else {
                     itemB.addLoreLine(bukkitSerializer.serialize(langAPI.getComponent("inventories.none.recipe_list.items.lores.enabled")));

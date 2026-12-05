@@ -95,7 +95,9 @@ public class ReloadSubCommand extends AbstractSubCommand {
         }).thenCompose(v -> completeOnMainThread(() -> {
             // Phase 4: Sync all recipes to players (one reload) + GUI reset
             sendMessage(sender, "Syncing recipes to players...");
-            customCrafting.getRegistries().getRecipes().reloadRecipesOnce();
+            RegistryRecipes registryRecipes = customCrafting.getRegistries().getRecipes();
+            registryRecipes.updateAvailability(registryRecipes.values());
+            registryRecipes.reloadRecipesOnce();
 
             sendMessage(sender, "Reloading GUIs");
             var invAPI = api.getInventoryAPI(CCCache.class);

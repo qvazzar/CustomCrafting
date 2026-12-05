@@ -25,6 +25,7 @@ package me.wolfyscript.customcrafting.commands.recipes;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.commands.AbstractSubCommand;
 import me.wolfyscript.customcrafting.recipes.CraftingRecipe;
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.utils.ChatUtils;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
@@ -52,6 +53,10 @@ public class ToggleSubCommand extends AbstractSubCommand {
             if (args.length > 0) {
                 try {
                     var namespacedKey = me.wolfyscript.utilities.util.NamespacedKey.of(args[0]);
+                    // Unavailable recipes are handled by the recipe registry and must not be stored as manually disabled.
+                    if (namespacedKey != null && customCrafting.getRegistries().getRecipes().isUnavailable(namespacedKey)) {
+                        return true;
+                    }
                     if (customCrafting.getDisableRecipesHandler().getRecipes().contains(namespacedKey)) {
                         chat.sendMessage(player, chat.translated("commands.recipes.toggle.enabled", Placeholder.unparsed("recipe", args[0])));
                         customCrafting.getDisableRecipesHandler().getRecipes().remove(namespacedKey);
@@ -77,7 +82,11 @@ public class ToggleSubCommand extends AbstractSubCommand {
     List<String> onTabComplete(@NotNull CommandSender var1, @NotNull String var3, @NotNull String[] args) {
         List<String> results = new ArrayList<>();
         List<String> recipes = customCrafting.getDataHandler().getBukkitNamespacedKeys();
-        recipes.addAll(customCrafting.getRegistries().getRecipes().get(CraftingRecipe.class).stream().map(recipe -> recipe.getNamespacedKey().toString()).collect(Collectors.toSet()));
+        recipes.addAll(customCrafting.getRegistries().getRecipes().get(CraftingRecipe.class).stream()
+                .map(CustomRecipe::getNamespacedKey)
+                .filter(key -> !customCrafting.getRegistries().getRecipes().isUnavailable(key))
+                .map(Object::toString)
+                .collect(Collectors.toSet()));
         StringUtil.copyPartialMatches(args[args.length - 1], recipes, results);
         return results;
     }

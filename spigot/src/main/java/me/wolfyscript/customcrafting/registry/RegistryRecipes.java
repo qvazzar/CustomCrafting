@@ -26,7 +26,9 @@ package me.wolfyscript.customcrafting.registry;
 import com.google.common.base.Preconditions;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import com.wolfyscript.utilities.bukkit.world.items.reference.WolfyUtilsStackIdentifier;
+import com.wolfyscript.utilities.verification.VerificationResult;
 import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.handlers.ResourceLoader;
 import me.wolfyscript.customcrafting.recipes.CraftingRecipe;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
@@ -47,6 +49,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -67,6 +70,7 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     private final Set<String> NAMESPACES = new HashSet<>();
     private final Map<String, List<String>> FOLDERS = new HashMap<>();
     private final Set<String> GROUPS = new HashSet<>();
+    private final Map<NamespacedKey, VerificationResult<? extends CustomRecipe<?>>> unavailableRecipes = new ConcurrentHashMap<>();
 
     RegistryRecipes(CustomCrafting customCrafting, Registries registries) {
         super(new NamespacedKey(customCrafting, "recipe/recipes"), registries);
@@ -141,6 +145,8 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
 
     @Override
     public synchronized void register(NamespacedKey namespacedKey, CustomRecipe<?> value) {
+        // Validate before the Bukkit recipe is registered, so unavailable recipes are not added to Bukkit.
+        updateAvailability(List.of(value));
         registerNoUpdate(namespacedKey, value);
         updateCache(namespacedKey);
     }
@@ -155,6 +161,16 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
         this.map.remove(namespacedKey);
         super.register(namespacedKey, value);
+        scheduleBukkitRecipe(namespacedKey, value);
+    }
+
+    /**
+     * Schedules the registration of the recipe in the Bukkit recipe manager, if it is a visible vanilla recipe and not disabled.
+     *
+     * @param namespacedKey The key of the recipe.
+     * @param value         The recipe to register.
+     */
+    private void scheduleBukkitRecipe(NamespacedKey namespacedKey, CustomRecipe<?> value) {
         if (value instanceof ICustomVanillaRecipe<?> vanillaRecipe && !value.isDisabled()) {
             Bukkit.getScheduler().runTask(customCrafting, () -> {
                 try {
@@ -213,6 +229,77 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
             playerList.getClass().getMethod("reloadRecipes").invoke(playerList);
         } catch (Exception ignored) {
         }
+    }
+
+    /**
+     * Checks if the recipe is currently unavailable to players.
+     * A recipe is unavailable when it references an item that could not be found, e.g. because the plugin providing it is not installed.
+     *
+     * @param namespacedKey The key of the recipe.
+     * @return true if the recipe is unavailable to players; otherwise false.
+     */
+    public boolean isUnavailable(NamespacedKey namespacedKey) {
+        return unavailableRecipes.containsKey(namespacedKey);
+    }
+
+    /**
+     * Validates the passed recipes and updates their availability to players accordingly.<br>
+     * Invalid recipes are marked as unavailable, reported to the active {@link ResourceLoader}, logged, and their Bukkit recipes are removed.
+     * Recipes that are valid again are removed from the unavailable list.
+     *
+     * <p><b>This must be called on the primary thread!</b> The validation may build items of third-party plugins and Bukkit recipes are removed.</p>
+     *
+     * @param recipes The recipes to check.
+     * @return The recipes that were unavailable before and are valid again.
+     */
+    public List<CustomRecipe<?>> updateAvailability(Collection<CustomRecipe<?>> recipes) {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "Recipe availability can only be checked on the primary thread!");
+        var loader = customCrafting.getDataHandler().getActiveLoader();
+        var availableAgain = new ArrayList<CustomRecipe<?>>();
+        int unavailableAmount = 0;
+        for (CustomRecipe<?> recipe : recipes) {
+            var namespacedKey = recipe.getNamespacedKey();
+            Optional<VerificationResult<CustomRecipe<?>>> validation = ResourceLoader.validateRecipe(recipe);
+            if (validation.isPresent() && validation.get().type() == VerificationResult.ResultType.INVALID) {
+                var result = validation.get();
+                unavailableRecipes.put(namespacedKey, result);
+                loader.markInvalid(result);
+                if (recipe instanceof ICustomVanillaRecipe<?>) {
+                    removeBukkitRecipe(namespacedKey);
+                }
+                customCrafting.getLogger().warning(String.format("Recipe '%s' is unavailable to players: %s", namespacedKey, formatFaults(result)));
+                unavailableAmount++;
+            } else if (unavailableRecipes.remove(namespacedKey) != null) {
+                loader.unmarkInvalid(namespacedKey);
+                availableAgain.add(recipe);
+            }
+        }
+        customCrafting.getLogger().info(String.format("Checked %d recipes: %d are unavailable to players", recipes.size(), unavailableAmount));
+        return availableAgain;
+    }
+
+    /**
+     * Re-checks all recipes that are currently unavailable.
+     * Recipes that became valid again are removed from the unavailable list and registered in the Bukkit recipe manager.
+     */
+    public void revalidateUnavailable() {
+        var recipes = new ArrayList<CustomRecipe<?>>(unavailableRecipes.size());
+        for (NamespacedKey namespacedKey : unavailableRecipes.keySet()) {
+            CustomRecipe<?> recipe = get(namespacedKey);
+            if (recipe != null) {
+                recipes.add(recipe);
+            }
+        }
+        updateAvailability(recipes).forEach(recipe -> scheduleBukkitRecipe(recipe.getNamespacedKey(), recipe));
+    }
+
+    private static String formatFaults(VerificationResult<?> result) {
+        var lines = new ArrayList<String>();
+        result.printToOut(0, false, "", lines::add);
+        if (lines.isEmpty()) {
+            return String.join(", ", result.faults());
+        }
+        return String.join(" | ", lines.stream().map(String::strip).filter(line -> !line.isEmpty()).toList());
     }
 
     /**

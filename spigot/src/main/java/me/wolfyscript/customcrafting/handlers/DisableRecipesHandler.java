@@ -73,7 +73,11 @@ public class DisableRecipesHandler {
     }
 
     public void toggleRecipe(CustomRecipe<?> recipe) {
-        if (recipe.isDisabled()) {
+        // Unavailable recipes are handled by the recipe registry and cannot be toggled manually.
+        if (customCrafting.getRegistries().getRecipes().isUnavailable(recipe.getNamespacedKey())) {
+            return;
+        }
+        if (recipes.contains(recipe.getNamespacedKey())) {
             enableRecipe(recipe);
         } else {
             disableRecipe(recipe);
@@ -87,6 +91,10 @@ public class DisableRecipesHandler {
      */
     public void disableRecipe(CustomRecipe<?> recipe) {
         var namespacedKey = recipe.getNamespacedKey();
+        // Do not persist unavailable recipes as manually disabled.
+        if (customCrafting.getRegistries().getRecipes().isUnavailable(namespacedKey)) {
+            return;
+        }
         recipes.add(namespacedKey);
         if (recipe instanceof ICustomVanillaRecipe<?>) {
             Bukkit.removeRecipe(new org.bukkit.NamespacedKey(namespacedKey.getNamespace(), namespacedKey.getKey()));
@@ -103,7 +111,8 @@ public class DisableRecipesHandler {
      */
     public void enableRecipe(CustomRecipe<?> recipe) {
         var namespacedKey = recipe.getNamespacedKey();
-        if (recipe instanceof ICustomVanillaRecipe<?> customVanillaRecipe) {
+        // Unavailable recipes must not be registered in Bukkit; they are handled by the recipe registry.
+        if (!customCrafting.getRegistries().getRecipes().isUnavailable(namespacedKey) && recipe instanceof ICustomVanillaRecipe<?> customVanillaRecipe) {
             Recipe vanillaRecipe = customVanillaRecipe.getVanillaRecipe();
             if (vanillaRecipe != null) {
                 Bukkit.addRecipe(vanillaRecipe);

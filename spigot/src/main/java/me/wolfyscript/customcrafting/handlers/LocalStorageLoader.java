@@ -241,6 +241,8 @@ public class LocalStorageLoader extends ResourceLoader {
                         CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(recipeFile);
                         customCrafting.getRegistries().getRecipes().registerNoUpdateSilent(key, recipe);
                         api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
+                        // Validation builds third-party items, so it must run on the primary thread.
+                        Bukkit.getScheduler().runTask(customCrafting, () -> customCrafting.getRegistries().getRecipes().updateAvailability(List.of(recipe)));
                     } catch (IOException e) {
                         if (e.getCause() instanceof MissingImplementationException) {
                             // Still missing the dependency; defer again until the next integration enables.

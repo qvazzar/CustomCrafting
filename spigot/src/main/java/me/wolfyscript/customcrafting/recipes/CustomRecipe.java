@@ -322,7 +322,7 @@ public abstract class CustomRecipe<C extends CustomRecipe<C>> implements Keyed, 
 
     @JsonIgnore
     public boolean isDisabled() {
-        return customCrafting.getDisableRecipesHandler().getRecipes().contains(getNamespacedKey());
+        return customCrafting.getDisableRecipesHandler().getRecipes().contains(getNamespacedKey()) || customCrafting.getRegistries().getRecipes().isUnavailable(getNamespacedKey());
     }
 
     public boolean findResultItem(ItemStack result) {
