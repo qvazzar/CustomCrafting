@@ -73,7 +73,7 @@ public abstract class RecipeCacheCraftingAbstract<S extends CraftingRecipeSettin
             }
         } else {
             AtomicInteger index = new AtomicInteger();
-            this.ingredients = recipe.getIngredients().stream().collect(Collectors.toMap(ingredient -> index.getAndIncrement(), ingredient -> ingredient));
+            this.ingredients = recipe.getIngredients().stream().collect(Collectors.toMap(ingredient -> index.getAndIncrement(), Ingredient::clone));
         }
     }
 

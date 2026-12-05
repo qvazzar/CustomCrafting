@@ -75,8 +75,8 @@ public class Result extends RecipeItemStack {
 
     public Result(Result result) {
         super(result);
-        setExtensions(result.extensions);
-        this.target = result.target;
+        setExtensions(new ArrayList<>(result.extensions));
+        this.target = result.target != null ? new ResultTarget(result.target) : null;
     }
 
     public Result(Material... materials) {

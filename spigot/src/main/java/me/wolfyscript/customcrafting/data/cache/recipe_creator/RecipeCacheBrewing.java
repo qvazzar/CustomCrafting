@@ -85,11 +85,11 @@ public class RecipeCacheBrewing extends RecipeCache<CustomRecipeBrewing> {
         this.resetEffects = recipe.isResetEffects();
         this.effectColor = recipe.getEffectColor();
 
-        this.effectRemovals = recipe.getEffectRemovals();
-        this.effectAdditions = recipe.getEffectAdditions();
-        this.effectUpgrades = recipe.getEffectUpgrades();
+        this.effectRemovals = new ArrayList<>(recipe.getEffectRemovals());
+        this.effectAdditions = new HashMap<>(recipe.getEffectAdditions());
+        this.effectUpgrades = new HashMap<>(recipe.getEffectUpgrades());
 
-        this.requiredEffects = recipe.getRequiredEffects();
+        this.requiredEffects = new HashMap<>(recipe.getRequiredEffects());
     }
 
     @Override

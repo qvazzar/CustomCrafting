@@ -44,7 +44,7 @@ public class ResultTarget {
         this.mergeOptions = new ArrayList<>();
     }
 
-    protected ResultTarget(ResultTarget target) {
+    public ResultTarget(ResultTarget target) {
         this.mergeOptions = target.mergeOptions.stream().map(MergeOption::clone).toList();
     }
 

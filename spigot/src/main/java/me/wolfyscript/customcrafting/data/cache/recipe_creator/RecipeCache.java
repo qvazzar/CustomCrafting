@@ -73,7 +73,7 @@ public abstract class RecipeCache<R extends CustomRecipe<?>> {
         this.priority = customRecipe.getPriority();
         this.conditions = customRecipe.getConditions();
         this.group = customRecipe.getGroup();
-        this.result = customRecipe.getResult();
+        this.result = customRecipe.getResult().clone();
     }
 
     public boolean isSaved() {

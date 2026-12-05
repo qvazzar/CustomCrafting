@@ -44,7 +44,7 @@ public abstract class RecipeCacheCooking<R extends CustomRecipeCooking<R, ?>> ex
     protected RecipeCacheCooking(CustomCrafting customCrafting, R recipe) {
         super(customCrafting, recipe);
         this.checkAllNBT = true;
-        this.source = recipe.getSource();
+        this.source = recipe.getSource().clone();
         this.exp = recipe.getExp();
         this.cookingTime = recipe.getCookingTime();
     }

@@ -67,8 +67,8 @@ public class RecipeCacheAnvil extends RecipeCache<CustomRecipeAnvil> {
         this.applyRepairCost = recipe.isApplyRepairCost();
         this.repairCostMode = recipe.getRepairCostMode();
         this.durability = recipe.getDurability();
-        this.base = recipe.getIngredient(0);
-        this.addition = recipe.getIngredient(1);
+        this.base = recipe.getIngredient(0).clone();
+        this.addition = recipe.getIngredient(1).clone();
     }
 
     @Override

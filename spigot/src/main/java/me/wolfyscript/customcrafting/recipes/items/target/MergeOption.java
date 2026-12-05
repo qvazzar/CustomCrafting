@@ -57,7 +57,7 @@ public class MergeOption {
 
     public MergeOption(MergeOption mergeOption) {
         this.slots = mergeOption.slots.clone();
-        this.adapters = mergeOption.adapters.stream().map(MergeAdapter::clone).toList();
+        this.adapters = mergeOption.adapters != null ? mergeOption.adapters.stream().map(MergeAdapter::clone).toList() : null;
     }
 
     /**
