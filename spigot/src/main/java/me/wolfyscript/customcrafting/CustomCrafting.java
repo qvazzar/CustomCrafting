@@ -356,6 +356,12 @@ public class CustomCrafting extends JavaPlugin {
         pM.registerEvents(new RecipeBookListener(this), this);
         pM.registerEvents(new SmithingListener(this), this);
         pM.registerEvents(new CampfireListener(this), this);
+        var recipeSynchronizationListener = new RecipeSynchronizationListener(this);
+        pM.registerEvents(recipeSynchronizationListener, this);
+        if (pM.isPluginEnabled("PlaceholderAPI")) {
+            pM.registerEvents(new PlaceholderAPIExpansionsListener(this), this);
+        }
+        recipeSynchronizationListener.activateIfServerAlreadyLoaded();
     }
 
     private void registerCommands() {
