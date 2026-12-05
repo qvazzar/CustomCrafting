@@ -66,6 +66,7 @@ public class CampfireListener implements Listener {
     public void onStartCampfireSmelt(CampfireStartEvent event) {
         ItemStack source = event.getSource();
         customCrafting.getRegistries().getRecipes().get(RecipeType.CAMPFIRE).stream()
+                .filter(recipe -> !recipe.isDisabled())
                 .filter(recipe -> recipe.checkConditions(Conditions.Data.of(event.getBlock())))
                 .filter(recipe -> recipe.getSource().checkChoices(source, recipe.isCheckNBT()).isPresent())
                 .findFirst()
@@ -95,6 +96,7 @@ public class CampfireListener implements Listener {
         Campfire campfire = (Campfire) event.getClickedBlock().getState();
         Conditions.Data condtionsData = Conditions.Data.of(campfire.getBlock());
         getFirstEmptySlot(campfire).ifPresent(slot -> customCrafting.getRegistries().getRecipes().get(RecipeType.CAMPFIRE).stream()
+                .filter(recipe -> !recipe.isDisabled())
                 .filter(recipe -> recipe.checkConditions(condtionsData))
                 .map(recipe1 -> new Pair<>(recipe1, recipe1.getSource().checkChoices(event.getItem(), recipe1.isCheckNBT())))
                 .filter(pair -> pair.getValue().isPresent())
@@ -143,6 +145,7 @@ public class CampfireListener implements Listener {
         if (!event.getBlock().getType().equals(Material.CAMPFIRE)) return;
 
         customCrafting.getRegistries().getRecipes().get(RecipeType.CAMPFIRE).stream()
+                .filter(customRecipe -> !customRecipe.isDisabled())
                 .filter(customRecipe -> customRecipe.checkConditions(Conditions.Data.of(event.getBlock())))
                 .map(customRecipe -> customRecipe.getSource().checkChoices(event.getSource(), customRecipe.isCheckNBT()).map(customItem -> {
                     IngredientData ingredientData = new IngredientData(0, 0, customRecipe.getSource(), customItem, event.getSource());
