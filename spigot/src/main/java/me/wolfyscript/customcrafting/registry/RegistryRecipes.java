@@ -231,8 +231,9 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
      * <p>This must be called on the primary thread!</p>
      *
      * @param loadedRecipes The recipes that were loaded, mapped by their key.
+     * @return The result of applying the loaded recipes.
      */
-    public synchronized void applyLoadedRecipes(Map<NamespacedKey, CustomRecipe<?>> loadedRecipes) {
+    public synchronized ApplyResult applyLoadedRecipes(Map<NamespacedKey, CustomRecipe<?>> loadedRecipes) {
         Preconditions.checkState(Bukkit.isPrimaryThread(), "Recipes can only be applied on the primary thread!");
         int removed = 0;
         for (NamespacedKey key : new ArrayList<>(keySet())) {
@@ -246,8 +247,9 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         }
         updateCache();
         updateAvailability(values());
-        bukkitRecipeSynchronizer.sync(values());
+        var syncResult = bukkitRecipeSynchronizer.sync(values());
         customCrafting.getLogger().info(String.format("Applied loaded recipes: %d loaded/replaced, %d removed", loadedRecipes.size(), removed));
+        return new ApplyResult(loadedRecipes.size(), removed, syncResult);
     }
 
     /**
@@ -298,9 +300,10 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
             Optional<VerificationResult<CustomRecipe<?>>> validation = ResourceLoader.validateRecipe(recipe);
             if (validation.isPresent() && validation.get().type() == VerificationResult.ResultType.INVALID) {
                 var result = validation.get();
-                unavailableRecipes.put(namespacedKey, result);
+                boolean newlyUnavailable = unavailableRecipes.put(namespacedKey, result) == null;
                 loader.markInvalid(result);
-                if (recipe instanceof ICustomVanillaRecipe<?>) {
+                // The Bukkit recipes of a recipe that is still unavailable were already removed, so only touch Bukkit for newly unavailable recipes.
+                if (newlyUnavailable && recipe instanceof ICustomVanillaRecipe<?>) {
                     removeBukkitRecipe(namespacedKey);
                 }
                 customCrafting.getLogger().warning(String.format("Recipe '%s' is unavailable to players: %s", namespacedKey, formatFaults(result)));
@@ -728,6 +731,16 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
 
     public int size() {
         return this.map.size();
+    }
+
+    /**
+     * The result of applying a completed data load to this registry.
+     *
+     * @param loaded   The number of loaded recipes that were added or replaced.
+     * @param removed  The number of recipes that were removed because they were not part of the loaded recipes.
+     * @param sync     The result of the Bukkit recipe synchronization.
+     */
+    public record ApplyResult(int loaded, int removed, BukkitRecipeSynchronizer.SyncResult sync) {
     }
 
     private void removeBukkitRecipe(NamespacedKey namespacedKey) {

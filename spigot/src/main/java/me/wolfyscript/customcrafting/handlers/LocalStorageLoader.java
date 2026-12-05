@@ -153,7 +153,7 @@ public class LocalStorageLoader extends ResourceLoader {
     }
 
     @Override
-    protected void load(Map<NamespacedKey, CustomRecipe<?>> staging) {
+    protected boolean load(Map<NamespacedKey, CustomRecipe<?>> staging, Set<NamespacedKey> loadedItems) {
         /* CustomCrafting/data/<namespace>/
          *   recipes/<folder>/<recipe_name>
          *   items/<folder>/<item_name>
@@ -171,7 +171,7 @@ public class LocalStorageLoader extends ResourceLoader {
         if (dirs != null) {
             api.getConsole().info(PREFIX + "$msg.startup.recipes.items$");
             for (String dir : dirs) {
-                loadItemsInNamespace(dir);
+                loadItemsInNamespace(dir, loadedItems);
             }
             StopWatch stopWatch = StopWatch.createStarted();
 
@@ -197,7 +197,7 @@ public class LocalStorageLoader extends ResourceLoader {
                     api.getConsole().getLogger().warning(String.format(LOG_FAILED_RECIPES, failedRecipes.size()));
                 }
                 e.printStackTrace();
-                return;
+                return false;
             }
 
             stopWatch.stop();
@@ -208,12 +208,13 @@ public class LocalStorageLoader extends ResourceLoader {
             }
             if (!successful) {
                 api.getConsole().getLogger().severe(String.format("[LOCAL] Process was interrupted, took longer than %s %s!", timeout.getKey(), timeout.getValue().toString().toLowerCase()));
-                return;
+                return false;
             }
 
             printInvalidRecipes();
             printPendingRecipes();
         }
+        return true;
     }
 
     @Override
@@ -346,14 +347,16 @@ public class LocalStorageLoader extends ResourceLoader {
         return new NamespacedKey(customCrafting, namespace + "/" + pathString.substring(0, pathString.lastIndexOf(".")));
     }
 
-    private void loadItemsInNamespace(String namespace) {
+    private void loadItemsInNamespace(String namespace, Set<NamespacedKey> loadedItems) {
         var customItems = customCrafting.getApi().getRegistries().getCustomItems();
         readFiles(namespace, ITEMS_FOLDER, (relative, file, attrs) -> {
             if (isValidFile(file.toFile())) return FileVisitResult.CONTINUE;
             var namespacedKey = keyFromFile(namespace, relative);
-            if (isReplaceData() || !customItems.has(namespacedKey)) {
+            // Items that were already loaded by a higher priority loader in this pass are left untouched.
+            if (isReplaceData() || !loadedItems.contains(namespacedKey)) {
                 try {
                     customItems.register(namespacedKey, objectMapper.readValue(file.toFile(), CustomItem.class));
+                    loadedItems.add(namespacedKey);
                 } catch (IOException e) {
                     if (e.getCause() instanceof MissingImplementationException missingDependencyException) {
                         customCrafting.getLogger().severe(String.format("Could not load item '%s': %s", namespacedKey, missingDependencyException.getMessage()));

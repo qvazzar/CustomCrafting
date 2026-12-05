@@ -22,13 +22,17 @@
 
 package me.wolfyscript.customcrafting.handlers;
 
+import com.google.common.base.Preconditions;
 import com.google.common.collect.Streams;
 import com.wolfyscript.utilities.bukkit.events.compatibility.PluginIntegrationEnableEvent;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.LocalStorageSettings;
 import me.wolfyscript.customcrafting.configs.MainConfig;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.registry.RegistryRecipes;
+import me.wolfyscript.customcrafting.utils.NamespacedKeyUtils;
 import me.wolfyscript.utilities.api.WolfyUtilities;
+import me.wolfyscript.utilities.registry.RegistryCustomItem;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
@@ -39,6 +43,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -57,6 +62,7 @@ public class DataHandler implements Listener {
     private final ExtensionPackLoader extensionPackLoader;
     private final List<ResourceLoader> loaders = new ArrayList<>();
     private Map<NamespacedKey, CustomRecipe<?>> stagedRecipes = new ConcurrentHashMap<>();
+    private Set<NamespacedKey> loadedItems = ConcurrentHashMap.newKeySet();
     private SaveDestination saveDestination = SaveDestination.LOCAL;
 
     public DataHandler(CustomCrafting customCrafting) {
@@ -107,7 +113,14 @@ public class DataHandler implements Listener {
         loaders.sort(ResourceLoader::compareTo);
     }
 
-    public void load() {
+    /**
+     * Loads the recipes and custom items of all loaders into the staging collections.
+     * The live recipe registry is not modified, so this can run asynchronously.
+     * Custom items are registered directly in their registry by the loaders.
+     *
+     * @return true if all loaders finished successfully; otherwise false (e.g. when a loader timed out).
+     */
+    public boolean load() {
         MainConfig config = configHandler.getConfig();
         api.getConsole().info("$msg.startup.recipes.title$");
         var lastBukkitVersion = config.getInt("data.bukkit_version");
@@ -115,14 +128,17 @@ public class DataHandler implements Listener {
         boolean upgrade = lastBukkitVersion < CustomCrafting.BUKKIT_VERSION || lastVersion < CustomCrafting.CONFIG_VERSION;
         // Recipes are collected in the staging collection and applied to the live registry afterwards.
         stagedRecipes = new ConcurrentHashMap<>();
+        loadedItems = ConcurrentHashMap.newKeySet();
+        boolean successful = true;
         for (ResourceLoader loader : loaders) {
-            loader.load(upgrade, stagedRecipes);
+            successful &= loader.load(upgrade, stagedRecipes, loadedItems);
         }
         if (upgrade) {
             config.set("data.version", CustomCrafting.CONFIG_VERSION);
             config.set("data.bukkit_version", CustomCrafting.BUKKIT_VERSION);
             config.save();
         }
+        return successful;
     }
 
     /**
@@ -131,13 +147,39 @@ public class DataHandler implements Listener {
      * and synchronizes the Bukkit recipes in one step.
      *
      * <p>This must be called on the primary thread!</p>
+     *
+     * @return The result of applying the loaded recipes.
      */
-    public void applyLoadedRecipes() {
-        customCrafting.getRegistries().getRecipes().applyLoadedRecipes(stagedRecipes);
+    public RegistryRecipes.ApplyResult applyLoadedRecipes() {
+        return customCrafting.getRegistries().getRecipes().applyLoadedRecipes(stagedRecipes);
+    }
+
+    /**
+     * Removes the custom items of the {@link NamespacedKeyUtils#NAMESPACE CustomCrafting} namespace
+     * that were not loaded by the last {@link #load()} call. Items of other namespaces are left untouched.
+     * Items without a data source, e.g. with a deleted file, are removed; items of other loaders are kept.
+     *
+     * <p>This must be called on the primary thread!</p>
+     */
+    public void removeMissingLoadedItems() {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "Custom items can only be removed on the primary thread!");
+        RegistryCustomItem registry = api.getRegistries().getCustomItems();
+        int removed = 0;
+        for (NamespacedKey key : new ArrayList<>(registry.keySet())) {
+            if (key.getNamespace().equals(NamespacedKeyUtils.NAMESPACE) && !loadedItems.contains(key)) {
+                registry.remove(key);
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            customCrafting.getLogger().info(String.format("Removed %d custom items that were not loaded", removed));
+        }
     }
 
     public void loadRecipesAndItems() {
-        load();
+        if (!load()) {
+            customCrafting.getLogger().warning("Data loading did not complete successfully; applying partially loaded recipes and items.");
+        }
         applyLoadedRecipes();
         configHandler.getRecipeBookConfig().index(customCrafting);
     }

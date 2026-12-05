@@ -29,6 +29,7 @@ import me.wolfyscript.utilities.compatibility.PluginIntegration;
 import me.wolfyscript.utilities.util.NamespacedKey;
 
 import java.util.Map;
+import java.util.Set;
 
 public class ExtensionPackLoader extends ResourceLoader {
 
@@ -37,8 +38,8 @@ public class ExtensionPackLoader extends ResourceLoader {
     }
 
     @Override
-    protected void load(Map<NamespacedKey, CustomRecipe<?>> staging) {
-
+    protected boolean load(Map<NamespacedKey, CustomRecipe<?>> staging, Set<NamespacedKey> loadedItems) {
+        return true;
     }
 
     @Override

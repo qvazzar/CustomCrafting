@@ -72,34 +72,39 @@ public abstract class ResourceLoader implements Comparable<ResourceLoader>, Keye
      * Loads the recipes of this loader into the given staging collection.
      * The recipes must not be registered in the live registry here; that is done separately on the primary thread.
      *
-     * @param staging The collection that receives the loaded recipes, mapped by their key.
+     * @param staging     The collection that receives the loaded recipes, mapped by their key.
+     * @param loadedItems The collection that receives the keys of successfully loaded custom items.
+     * @return true if the loading finished successfully; otherwise false.
      */
-    protected abstract void load(Map<NamespacedKey, CustomRecipe<?>> staging);
+    protected abstract boolean load(Map<NamespacedKey, CustomRecipe<?>> staging, Set<NamespacedKey> loadedItems);
 
     /**
      * Loads the data of this loader into the given staging collection.
      * The live recipe registry is not modified, so this can run asynchronously.
      *
-     * @param upgrade If the data needs to be upgraded to the current format.
-     * @param staging The collection that receives the loaded recipes, mapped by their key.
+     * @param upgrade     If the data needs to be upgraded to the current format.
+     * @param staging     The collection that receives the loaded recipes, mapped by their key.
+     * @param loadedItems The collection that receives the keys of successfully loaded custom items.
+     * @return true if the loading finished successfully; otherwise false.
      */
-    public void load(boolean upgrade, Map<NamespacedKey, CustomRecipe<?>> staging) {
+    public boolean load(boolean upgrade, Map<NamespacedKey, CustomRecipe<?>> staging, Set<NamespacedKey> loadedItems) {
         doneLoading = false;
-        load(staging);
+        boolean successful = load(staging, loadedItems);
         if (upgrade) {
             if (!backup()) {
                 api.getConsole().warn("Aborting Items & Recipes config upgrade to the latest format!");
-                return;
+                return false;
             }
             api.getConsole().info("Updating Items & Recipes to the latest format..");
             save(staging.values());
             api.getConsole().info("Loading updated Items & Recipes...");
-            load(staging);
+            successful = load(staging, loadedItems);
         }
 
         doneLoading = true;
         // Run scheduled plugin loaders
         runScheduledPluginIntegrations();
+        return successful;
     }
 
     public synchronized void schedulePluginIntegration(ScheduledPluginIntegrationTask task) {

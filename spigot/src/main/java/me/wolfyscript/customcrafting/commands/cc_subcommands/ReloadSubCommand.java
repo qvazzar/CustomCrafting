@@ -28,16 +28,14 @@ import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeBook;
 import me.wolfyscript.customcrafting.gui.recipebook.MenuCategoryOverview;
 import me.wolfyscript.customcrafting.gui.recipebook.MenuRecipeOverview;
-import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.handlers.DataHandler;
+import me.wolfyscript.customcrafting.registry.BukkitRecipeSynchronizer;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.customcrafting.utils.ChatUtils;
-import me.wolfyscript.customcrafting.utils.NamespacedKeyUtils;
 import me.wolfyscript.lib.net.kyori.adventure.text.Component;
 import me.wolfyscript.lib.net.kyori.adventure.text.TextComponent;
 import me.wolfyscript.lib.net.kyori.adventure.text.format.NamedTextColor;
 import me.wolfyscript.utilities.api.WolfyUtilities;
-import me.wolfyscript.utilities.registry.RegistryCustomItem;
-import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -71,44 +69,51 @@ public class ReloadSubCommand extends AbstractSubCommand {
         WolfyUtilities api = customCrafting.getApi();
         var configHandler = customCrafting.getConfigHandler();
 
-        CompletableFuture<Void> chain = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Boolean> chain = CompletableFuture.runAsync(() -> {
             // Phase 1: Languages + Config (I/O, async-safe)
             sendMessage(sender, "Unloading Languages...");
             api.getLanguageAPI().unregisterLanguages();
 
             sendMessage(sender, "Reloading Config...");
             configHandler.load();
-        }).thenCompose(v -> completeOnMainThread(() -> {
-            // Phase 2: Bukkit operations (must run on main thread)
-            sendMessage(sender, "Unloading Recipes...");
-            RegistryRecipes registryRecipes = customCrafting.getRegistries().getRecipes();
-            registryRecipes.removeAll(registryRecipes.get(NamespacedKeyUtils.NAMESPACE).stream().map(CustomRecipe::getNamespacedKey).toArray(NamespacedKey[]::new));
-
-            sendMessage(sender, "Unloading Items...");
-            RegistryCustomItem registryCustomItem = customCrafting.getApi().getRegistries().getCustomItems();
-            registryCustomItem.get(NamespacedKeyUtils.NAMESPACE).forEach(customItem -> registryCustomItem.remove(customItem.getNamespacedKey()));
-        })).thenRunAsync(() -> {
-            // Phase 3: Data loading (I/O heavy) — awaitTermination blocks THIS async thread
+        }).thenApplyAsync(v -> {
+            // Phase 2: Data loading (I/O heavy) — awaitTermination blocks THIS async thread.
+            // The recipes are collected in the staging collection and only applied in the next phase.
             sendMessage(sender, "Loading Recipe & Items...");
-            customCrafting.getDataHandler().load();
-        }).thenCompose(v -> completeOnMainThread(() -> {
-            // Phase 4: Apply the loaded recipes (one registry update and Bukkit sync) + GUI reset
-            sendMessage(sender, "Syncing recipes to players...");
-            customCrafting.getDataHandler().applyLoadedRecipes();
-            configHandler.getRecipeBookConfig().index(customCrafting);
+            return customCrafting.getDataHandler().load();
+        }).thenCompose(successful -> {
+            if (!successful) {
+                // The staging may be incomplete, so the live registries are left untouched.
+                customCrafting.getLogger().warning("Reload aborted: data loading did not complete successfully.");
+                return CompletableFuture.completedFuture(false);
+            }
+            return completeOnMainThread(() -> {
+                // Phase 3: Apply the loaded data (main thread) and reset the GUIs
+                sendMessage(sender, "Syncing recipes to players...");
+                DataHandler dataHandler = customCrafting.getDataHandler();
+                dataHandler.removeMissingLoadedItems();
+                RegistryRecipes.ApplyResult result = dataHandler.applyLoadedRecipes();
+                configHandler.getRecipeBookConfig().index(customCrafting);
 
-            sendMessage(sender, "Reloading GUIs");
-            var invAPI = api.getInventoryAPI(CCCache.class);
-            ((MenuRecipeOverview) invAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW)).reset();
-            ((MenuCategoryOverview) invAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW)).reset();
-            invAPI.reset();
-            sendMessage(sender, "Reload done!");
-        }));
+                sendMessage(sender, "Reloading GUIs");
+                var invAPI = api.getInventoryAPI(CCCache.class);
+                ((MenuRecipeOverview) invAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW)).reset();
+                ((MenuCategoryOverview) invAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW)).reset();
+                invAPI.reset();
 
-        chain.whenComplete((result, ex) -> {
+                BukkitRecipeSynchronizer.SyncResult sync = result.sync();
+                sendMessage(sender, Component.text(String.format("Recipes: %d loaded, %d removed; Bukkit: +%d -%d ~%d =%d",
+                        result.loaded(), result.removed(), sync.added(), sync.removed(), sync.changed(), sync.unchanged()), NamedTextColor.GREEN));
+                sendMessage(sender, "Reload done!");
+            }).thenApply(v -> true);
+        });
+
+        chain.whenComplete((successful, ex) -> {
             if (ex != null) {
                 customCrafting.getLogger().log(Level.SEVERE, "Reload failed: ", ex);
-                sendMessage(sender, Component.text("Reload failed! Check console.", NamedTextColor.RED));
+                sendMessage(sender, Component.text("Reload failed, nothing was changed. Check console.", NamedTextColor.RED));
+            } else if (!Boolean.TRUE.equals(successful)) {
+                sendMessage(sender, Component.text("Reload failed, nothing was changed. Check console.", NamedTextColor.RED));
             }
             reloading.set(false);
         });

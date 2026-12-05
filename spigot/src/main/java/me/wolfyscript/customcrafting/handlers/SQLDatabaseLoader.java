@@ -45,6 +45,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class SQLDatabaseLoader extends DatabaseLoader {
 
@@ -80,14 +81,17 @@ public class SQLDatabaseLoader extends DatabaseLoader {
     /**
      * Loads the data from the configured database.
      *
-     * @param staging The collection that receives the loaded recipes. The live registry is not modified.
+     * @param staging     The collection that receives the loaded recipes. The live registry is not modified.
+     * @param loadedItems The collection that receives the keys of successfully loaded custom items.
+     * @return true if the loading finished successfully; otherwise false.
      */
     @Override
-    protected void load(Map<NamespacedKey, CustomRecipe<?>> staging) {
+    protected boolean load(Map<NamespacedKey, CustomRecipe<?>> staging, Set<NamespacedKey> loadedItems) {
         api.getConsole().info("- - - - [Database Storage] - - - -");
-        loadItems();
+        loadItems(loadedItems);
         loadRecipes(staging);
         api.getConsole().info("");
+        return true;
     }
 
     @Override
@@ -180,7 +184,7 @@ public class SQLDatabaseLoader extends DatabaseLoader {
         api.getConsole().getLogger().info(String.format(PREFIX + "Loaded %d recipes; Skipped: %d error/s, %d already existing", loaded.size(), skippedError.size(), skippedAlreadyExisting.size()));
     }
 
-    public void loadItems() {
+    public void loadItems(Set<NamespacedKey> loadedItems) {
         api.getConsole().info(PREFIX + "$msg.startup.recipes.items$");
         try (PreparedStatement itemsQuery = dataBase.open().prepareStatement("SELECT * FROM customcrafting_items")) {
             ResultSet resultSet = itemsQuery.executeQuery();
@@ -191,9 +195,11 @@ public class SQLDatabaseLoader extends DatabaseLoader {
                 String data = resultSet.getString("rData");
                 if (namespace != null && key != null && data != null && !data.equals("{}")) {
                     NamespacedKey namespacedKey = new NamespacedKey(customCrafting, namespace + "/" + key);
-                    if (isReplaceData() || !api.getRegistries().getCustomItems().has(namespacedKey)) {
+                    // Items that were already loaded by a higher priority loader in this pass are left untouched.
+                    if (isReplaceData() || !loadedItems.contains(namespacedKey)) {
                         try {
-                            api.getRegistries().getCustomItems().register(new NamespacedKey(customCrafting, namespace + "/" + key), customCrafting.getApi().getJacksonMapperUtil().getGlobalMapper().readValue(data, CustomItem.class));
+                            api.getRegistries().getCustomItems().register(namespacedKey, customCrafting.getApi().getJacksonMapperUtil().getGlobalMapper().readValue(data, CustomItem.class));
+                            loadedItems.add(namespacedKey);
                         } catch (JsonProcessingException e) {
                             api.getConsole().info(PREFIX + "Error loading item \"" + namespace + ":" + key + "\": " + e.getMessage());
                         }

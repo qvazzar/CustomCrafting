@@ -77,8 +77,9 @@ public final class BukkitRecipeSynchronizer {
      * This treats the passed recipes as the full target state, so recipes that are not part of it are removed as well.
      *
      * @param recipes All recipes that should be registered in Bukkit.
+     * @return The result of the synchronization.
      */
-    public void sync(Collection<CustomRecipe<?>> recipes) {
+    public SyncResult sync(Collection<CustomRecipe<?>> recipes) {
         checkPrimaryThread();
         long start = System.nanoTime();
         Map<NamespacedKey, BuiltRecipe> target = new LinkedHashMap<>();
@@ -121,6 +122,7 @@ public final class BukkitRecipeSynchronizer {
 
         long time = (System.nanoTime() - start) / 1_000_000;
         customCrafting.getLogger().info(String.format("Synced bukkit recipes: +%d -%d ~%d =%d in %d ms", added, removed, changed, unchanged, time));
+        return new SyncResult(added, removed, changed, unchanged, time);
     }
 
     /**
@@ -275,6 +277,18 @@ public final class BukkitRecipeSynchronizer {
 
     private static ItemStack clone(ItemStack itemStack) {
         return itemStack != null ? itemStack.clone() : null;
+    }
+
+    /**
+     * The number of Bukkit recipes that were added, removed, changed, or left unchanged during a synchronization.
+     *
+     * @param added     The number of added recipes.
+     * @param removed   The number of removed recipes.
+     * @param changed   The number of changed recipes.
+     * @param unchanged The number of unchanged recipes.
+     * @param timeMs    The duration of the synchronization in milliseconds.
+     */
+    public record SyncResult(int added, int removed, int changed, int unchanged, long timeMs) {
     }
 
     private record BuiltRecipe(List<Recipe> recipes, List<BukkitRecipeSignature> signatures) {
