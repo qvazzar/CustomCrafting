@@ -23,9 +23,16 @@
 package me.wolfyscript.customcrafting.registry;
 
 import com.google.common.base.Preconditions;
+import com.wolfyscript.utilities.bukkit.world.items.reference.BukkitStackIdentifier;
+import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
+import com.wolfyscript.utilities.bukkit.world.items.reference.WolfyUtilsStackIdentifier;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
+import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
+import me.wolfyscript.lib.com.fasterxml.jackson.databind.node.ObjectNode;
+import me.wolfyscript.utilities.api.WolfyUtilCore;
+import me.wolfyscript.utilities.api.inventory.custom_items.CustomItem;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
@@ -47,6 +54,7 @@ import org.bukkit.inventory.recipe.CraftingBookCategory;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -68,9 +76,13 @@ import java.util.Set;
  */
 public final class BukkitRecipeSynchronizer {
 
+    private static final int DIFF_CONTEXT_LENGTH = 200;
+    private static final int DIFF_MIDDLE_LENGTH = 1500;
+
     private final CustomCrafting customCrafting;
     private final Map<NamespacedKey, List<BukkitRecipeSignature>> registeredRecipes = new HashMap<>();
     private final Set<Class<?>> warnedUnknownTypes = new HashSet<>();
+    private final Set<Material> warnedReferenceKeyTypes = new HashSet<>();
     private boolean active;
 
     BukkitRecipeSynchronizer(CustomCrafting customCrafting) {
@@ -282,27 +294,27 @@ public final class BukkitRecipeSynchronizer {
         org.bukkit.NamespacedKey key = keyed.getKey();
         if (recipe instanceof ShapedRecipe shapedRecipe) {
             Map<Character, ChoiceSignature> ingredients = new HashMap<>();
-            shapedRecipe.getChoiceMap().forEach((character, choice) -> ingredients.put(character, ChoiceSignature.of(choice)));
-            return new ShapedSignature(key, clone(shapedRecipe.getResult()), shapedRecipe.getGroup(), shapedRecipe.getCategory(),
+            shapedRecipe.getChoiceMap().forEach((character, choice) -> ingredients.put(character, choiceSignature(choice)));
+            return new ShapedSignature(key, itemKey(shapedRecipe.getResult()), shapedRecipe.getGroup(), shapedRecipe.getCategory(),
                 List.of(shapedRecipe.getShape()), ingredients);
         }
         if (recipe instanceof ShapelessRecipe shapelessRecipe) {
-            List<ChoiceSignature> ingredients = shapelessRecipe.getChoiceList().stream().map(ChoiceSignature::of).toList();
-            return new ShapelessSignature(key, clone(shapelessRecipe.getResult()), shapelessRecipe.getGroup(), shapelessRecipe.getCategory(), ingredients);
+            List<ChoiceSignature> ingredients = shapelessRecipe.getChoiceList().stream().map(this::choiceSignature).toList();
+            return new ShapelessSignature(key, itemKey(shapelessRecipe.getResult()), shapelessRecipe.getGroup(), shapelessRecipe.getCategory(), ingredients);
         }
         if (recipe instanceof CookingRecipe<?> cookingRecipe) {
-            return new CookingSignature(recipe.getClass(), key, clone(cookingRecipe.getResult()), ChoiceSignature.of(cookingRecipe.getInputChoice()),
+            return new CookingSignature(recipe.getClass(), key, itemKey(cookingRecipe.getResult()), choiceSignature(cookingRecipe.getInputChoice()),
                 cookingRecipe.getExperience(), cookingRecipe.getCookingTime(), cookingRecipe.getGroup(), cookingRecipe.getCategory());
         }
         if (recipe instanceof StonecuttingRecipe stonecuttingRecipe) {
-            return new StonecuttingSignature(key, clone(stonecuttingRecipe.getResult()), ChoiceSignature.of(stonecuttingRecipe.getInputChoice()), stonecuttingRecipe.getGroup());
+            return new StonecuttingSignature(key, itemKey(stonecuttingRecipe.getResult()), choiceSignature(stonecuttingRecipe.getInputChoice()), stonecuttingRecipe.getGroup());
         }
         if (recipe instanceof SmithingTransformRecipe transformRecipe) {
-            return new SmithingTransformSignature(key, clone(transformRecipe.getResult()), ChoiceSignature.of(transformRecipe.getTemplate()),
-                ChoiceSignature.of(transformRecipe.getBase()), ChoiceSignature.of(transformRecipe.getAddition()));
+            return new SmithingTransformSignature(key, itemKey(transformRecipe.getResult()), choiceSignature(transformRecipe.getTemplate()),
+                choiceSignature(transformRecipe.getBase()), choiceSignature(transformRecipe.getAddition()));
         }
         if (recipe instanceof SmithingRecipe smithingRecipe) {
-            return new SmithingSignature(key, clone(smithingRecipe.getResult()), ChoiceSignature.of(smithingRecipe.getBase()), ChoiceSignature.of(smithingRecipe.getAddition()));
+            return new SmithingSignature(key, itemKey(smithingRecipe.getResult()), choiceSignature(smithingRecipe.getBase()), choiceSignature(smithingRecipe.getAddition()));
         }
         if (warnedUnknownTypes.add(recipe.getClass())) {
             customCrafting.getLogger().warning(String.format("Unknown bukkit recipe type '%s'; tracking it by type, key, and result only", recipe.getClass().getName()));
@@ -310,24 +322,87 @@ public final class BukkitRecipeSynchronizer {
         return new UnknownSignature(recipe.getClass(), key, resultOf(recipe));
     }
 
-    private static ItemStack resultOf(Recipe recipe) {
+    private ItemKey resultOf(Recipe recipe) {
         if (recipe instanceof CraftingRecipe craftingRecipe) {
-            return clone(craftingRecipe.getResult());
+            return itemKey(craftingRecipe.getResult());
         }
         if (recipe instanceof CookingRecipe<?> cookingRecipe) {
-            return clone(cookingRecipe.getResult());
+            return itemKey(cookingRecipe.getResult());
         }
         if (recipe instanceof StonecuttingRecipe stonecuttingRecipe) {
-            return clone(stonecuttingRecipe.getResult());
+            return itemKey(stonecuttingRecipe.getResult());
         }
         if (recipe instanceof SmithingRecipe smithingRecipe) {
-            return clone(smithingRecipe.getResult());
+            return itemKey(smithingRecipe.getResult());
         }
         return null;
     }
 
-    private static ItemStack clone(ItemStack itemStack) {
-        return itemStack != null ? itemStack.clone() : null;
+    /**
+     * Builds the key that represents an item inside the recipe signatures.
+     * <p>
+     * Vanilla items and CustomItems are compared by their full stack, so changing them is noticed. Items of other
+     * plugins are compared by the item they reference instead, because their stacks are not stable: they may contain
+     * placeholders that are only resolved while players are online, so the same item is built differently depending
+     * on the online players.
+     *
+     * @param itemStack The item to build the key for.
+     * @return The key of the item, or null if the stack is null.
+     */
+    private ItemKey itemKey(ItemStack itemStack) {
+        if (itemStack == null) {
+            return null;
+        }
+        ItemStack stack = itemStack.clone();
+        // CustomItems are checked first: their stacks can also be recognized by the parser of the wrapped plugin.
+        if (!stack.hasItemMeta() || CustomItem.getByItemStack(stack) != null) {
+            return new StackItemKey(stack);
+        }
+        try {
+            StackIdentifier identifier = WolfyUtilCore.getInstance().getRegistries().getStackIdentifierParsers().parseIdentifier(stack);
+            if (identifier instanceof BukkitStackIdentifier || identifier instanceof WolfyUtilsStackIdentifier) {
+                return new StackItemKey(stack);
+            }
+            return new ReferenceItemKey(identifier.getNamespacedKey().toString(), stack.getAmount(), referenceData(identifier));
+        } catch (RuntimeException ex) {
+            if (warnedReferenceKeyTypes.add(stack.getType())) {
+                customCrafting.getLogger().warning(String.format("Failed to build a reference key for item '%s'; comparing the built stack instead: %s", stack.getType(), ex.getMessage()));
+            }
+            return new StackItemKey(stack);
+        }
+    }
+
+    /**
+     * Serializes the identifier of an item to its own data, so only the reference and not the built item is compared.
+     * Placeholders, lore, and display names of the built item do not take part in the comparison.
+     */
+    private Map<String, String> referenceData(StackIdentifier identifier) {
+        JsonNode node = customCrafting.getApi().getJacksonMapperUtil().getGlobalMapper().valueToTree(identifier);
+        Map<String, String> data = new LinkedHashMap<>();
+        if (node instanceof ObjectNode objectNode) {
+            objectNode.fields().forEachRemaining(entry -> {
+                if (!entry.getKey().equals("key")) {
+                    data.put(entry.getKey(), entry.getValue().toString());
+                }
+            });
+        } else if (!node.isNull()) {
+            data.put("value", node.toString());
+        }
+        return Map.copyOf(data);
+    }
+
+    private ChoiceSignature choiceSignature(RecipeChoice choice) {
+        if (choice == null) {
+            return new ChoiceSignature("empty", List.of(), List.of());
+        }
+        if (choice instanceof RecipeChoice.ExactChoice exactChoice) {
+            return new ChoiceSignature("exact", exactChoice.getChoices().stream().map(this::itemKey).toList(), List.of());
+        }
+        if (choice instanceof RecipeChoice.MaterialChoice materialChoice) {
+            return new ChoiceSignature("material", List.of(), List.copyOf(materialChoice.getChoices()));
+        }
+        ItemStack itemStack = choice.getItemStack();
+        return new ChoiceSignature(choice.getClass().getName(), itemStack != null ? List.of(itemKey(itemStack)) : List.of(), List.of());
     }
 
     private void logChanges(NamespacedKey key, List<BukkitRecipeSignature> previous, List<BukkitRecipeSignature> updated) {
@@ -399,7 +474,7 @@ public final class BukkitRecipeSynchronizer {
                 String child = field + "['" + key + "']";
                 if (inPrevious != inUpdated) {
                     fields.add(child);
-                    details.put(child, describeValue(inPrevious ? previousMap.get(key) : null) + " -> " + describeValue(inUpdated ? updatedMap.get(key) : null));
+                    details.put(child, describeChange(inPrevious ? previousMap.get(key) : null, inUpdated ? updatedMap.get(key) : null));
                 } else {
                     collectValueChanges(child, previousMap.get(key), updatedMap.get(key), fields, details);
                 }
@@ -420,13 +495,13 @@ public final class BukkitRecipeSynchronizer {
         if (previousValue instanceof ChoiceSignature previousChoice && updatedValue instanceof ChoiceSignature updatedChoice) {
             if (!previousChoice.equals(updatedChoice)) {
                 fields.add(field);
-                details.put(field, describeValue(previousChoice) + " -> " + describeValue(updatedChoice));
+                details.put(field, describeChange(previousChoice, updatedChoice));
             }
             return;
         }
         if (!Objects.equals(previousValue, updatedValue)) {
             fields.add(field);
-            details.put(field, describeValue(previousValue) + " -> " + describeValue(updatedValue));
+            details.put(field, describeChange(previousValue, updatedValue));
         }
     }
 
@@ -448,15 +523,15 @@ public final class BukkitRecipeSynchronizer {
         return key.toString();
     }
 
-    private static String describeValue(Object value) {
+    private static String describeValue(Object value, boolean truncated) {
         if (value == null) {
             return "null";
         }
-        if (value instanceof ItemStack itemStack) {
-            return describeItemStack(itemStack);
+        if (value instanceof ItemKey itemKey) {
+            return describeItemKey(itemKey, truncated);
         }
         if (value instanceof ChoiceSignature choice) {
-            return choice.type() + " items=" + describeValue(choice.items()) + " materials=" + describeValue(choice.materials());
+            return choice.type() + " items=" + describeValue(choice.items(), truncated) + " materials=" + describeValue(choice.materials(), truncated);
         }
         if (value instanceof Collection<?> collection) {
             StringBuilder builder = new StringBuilder("[");
@@ -466,9 +541,10 @@ public final class BukkitRecipeSynchronizer {
                     builder.append(", ");
                 }
                 first = false;
-                builder.append(describeValue(element));
+                builder.append(describeValue(element, truncated));
             }
-            return truncate(builder.append(']').toString());
+            String text = builder.append(']').toString();
+            return truncated ? truncate(text) : text;
         }
         if (value instanceof Map<?, ?> map) {
             StringBuilder builder = new StringBuilder("{");
@@ -478,37 +554,51 @@ public final class BukkitRecipeSynchronizer {
                     builder.append(", ");
                 }
                 first = false;
-                builder.append(entry.getKey()).append('=').append(describeValue(entry.getValue()));
+                builder.append(entry.getKey()).append('=').append(describeValue(entry.getValue(), truncated));
             }
-            return truncate(builder.append('}').toString());
+            String text = builder.append('}').toString();
+            return truncated ? truncate(text) : text;
         }
-        return truncate(String.valueOf(value));
+        String text = String.valueOf(value);
+        return truncated ? truncate(text) : text;
     }
 
-    private static String describeItemStack(ItemStack itemStack) {
+    private static String describeItemKey(ItemKey itemKey, boolean truncated) {
+        if (itemKey instanceof StackItemKey stackKey) {
+            return describeItemStack(stackKey.stack(), truncated);
+        }
+        ReferenceItemKey reference = (ReferenceItemKey) itemKey;
+        return "reference " + reference.identifier() + " x" + reference.amount() + " " + describeValue(reference.data(), truncated);
+    }
+
+    private static String describeItemStack(ItemStack itemStack, boolean truncated) {
         StringBuilder builder = new StringBuilder();
         builder.append(itemStack.getType()).append(" x").append(itemStack.getAmount());
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
-            builder.append(" meta=").append(describeMeta(meta));
+            builder.append(" meta=").append(describeMeta(meta, truncated));
         }
-        return truncate(builder.toString());
+        String text = builder.toString();
+        return truncated ? truncate(text) : text;
     }
 
-    private static String describeMeta(ItemMeta meta) {
+    private static String describeMeta(ItemMeta meta, boolean truncated) {
         try {
             Method componentString = ItemMeta.class.getMethod("getAsComponentString");
             Object value = componentString.invoke(meta);
             if (value != null) {
-                return truncate(value.toString());
+                String text = value.toString();
+                return truncated ? truncate(text) : text;
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Not available on Spigot, fall back to the serialized meta below.
         }
         try {
-            return truncate(String.valueOf(meta.serialize()));
+            String text = String.valueOf(meta.serialize());
+            return truncated ? truncate(text) : text;
         } catch (RuntimeException ex) {
-            return truncate(String.valueOf(meta));
+            String text = String.valueOf(meta);
+            return truncated ? truncate(text) : text;
         }
     }
 
@@ -518,6 +608,115 @@ public final class BukkitRecipeSynchronizer {
             return value;
         }
         return value.substring(0, maxLength) + "...(" + value.length() + " chars)";
+    }
+
+    private static String describeChange(Object previousValue, Object updatedValue) {
+        String previousDescription = describeValue(previousValue, false);
+        String updatedDescription = describeValue(updatedValue, false);
+        if (previousDescription.equals(updatedDescription)) {
+            return describeIdenticalDescriptions(previousValue, updatedValue);
+        }
+        return describeDifference(previousDescription, updatedDescription);
+    }
+
+    private static String describeIdenticalDescriptions(Object previousValue, Object updatedValue) {
+        StringBuilder builder = new StringBuilder("descriptions are identical, but objects are not equal (")
+            .append(className(previousValue)).append(" / ").append(className(updatedValue)).append(')');
+        if (previousValue instanceof StackItemKey previousItem && updatedValue instanceof StackItemKey updatedItem) {
+            builder.append("; ").append(describeItemStackDifference(previousItem.stack(), updatedItem.stack()));
+        } else if (previousValue instanceof ChoiceSignature previousChoice && updatedValue instanceof ChoiceSignature updatedChoice) {
+            int sharedSize = Math.min(previousChoice.items().size(), updatedChoice.items().size());
+            for (int index = 0; index < sharedSize; index++) {
+                ItemKey previousItem = previousChoice.items().get(index);
+                ItemKey updatedItem = updatedChoice.items().get(index);
+                if (!Objects.equals(previousItem, updatedItem)) {
+                    builder.append("; items[").append(index).append("] ").append(describeItemKeyDifference(previousItem, updatedItem));
+                }
+            }
+            if (previousChoice.items().size() != updatedChoice.items().size()) {
+                builder.append("; items count ").append(previousChoice.items().size()).append(" -> ").append(updatedChoice.items().size());
+            }
+        }
+        return builder.toString();
+    }
+
+    private static String describeItemKeyDifference(ItemKey previous, ItemKey updated) {
+        if (previous instanceof StackItemKey previousItem && updated instanceof StackItemKey updatedItem) {
+            return describeItemStackDifference(previousItem.stack(), updatedItem.stack());
+        }
+        return "identifiers " + className(previous) + " / " + className(updated);
+    }
+
+    private static String className(Object value) {
+        return value == null ? "null" : value.getClass().getName();
+    }
+
+    private static String describeItemStackDifference(ItemStack previous, ItemStack updated) {
+        return "isSimilar=" + previous.isSimilar(updated)
+            + " amounts=" + previous.getAmount() + '/' + updated.getAmount()
+            + " serializeAsBytes=" + describeSerializedBytes(previous, updated);
+    }
+
+    private static String describeSerializedBytes(ItemStack previous, ItemStack updated) {
+        try {
+            Method serializeAsBytes = ItemStack.class.getMethod("serializeAsBytes");
+            byte[] previousBytes = (byte[]) serializeAsBytes.invoke(previous);
+            byte[] updatedBytes = (byte[]) serializeAsBytes.invoke(updated);
+            if (Arrays.equals(previousBytes, updatedBytes)) {
+                return "equal (length " + previousBytes.length + ')';
+            }
+            int firstDifference = firstDifferentByte(previousBytes, updatedBytes);
+            return "unequal, first difference at byte " + firstDifference + " (length " + previousBytes.length + '/' + updatedBytes.length + ')';
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return "unavailable";
+        }
+    }
+
+    private static int firstDifferentByte(byte[] previous, byte[] updated) {
+        int sharedSize = Math.min(previous.length, updated.length);
+        for (int index = 0; index < sharedSize; index++) {
+            if (previous[index] != updated[index]) {
+                return index;
+            }
+        }
+        return sharedSize;
+    }
+
+    private static String describeDifference(String previous, String updated) {
+        int prefixLength = commonPrefixLength(previous, updated);
+        int suffixLength = commonSuffixLength(previous, updated, prefixLength);
+        return "differs at char " + prefixLength
+            + " (old length " + previous.length() + ", new length " + updated.length() + "): old='"
+            + describeFragment(previous, prefixLength, suffixLength)
+            + "' new='" + describeFragment(updated, prefixLength, suffixLength) + '\'';
+    }
+
+    private static int commonPrefixLength(String previous, String updated) {
+        int maxLength = Math.min(previous.length(), updated.length());
+        int index = 0;
+        while (index < maxLength && previous.charAt(index) == updated.charAt(index)) {
+            index++;
+        }
+        return index;
+    }
+
+    private static int commonSuffixLength(String previous, String updated, int prefixLength) {
+        int maxLength = Math.min(previous.length(), updated.length()) - prefixLength;
+        int index = 0;
+        while (index < maxLength && previous.charAt(previous.length() - 1 - index) == updated.charAt(updated.length() - 1 - index)) {
+            index++;
+        }
+        return index;
+    }
+
+    private static String describeFragment(String value, int prefixLength, int suffixLength) {
+        int beforeStart = Math.max(0, prefixLength - DIFF_CONTEXT_LENGTH);
+        int middleEnd = value.length() - suffixLength;
+        int middleLength = Math.min(middleEnd - prefixLength, DIFF_MIDDLE_LENGTH);
+        int afterEnd = Math.min(value.length(), middleEnd + DIFF_CONTEXT_LENGTH);
+        return value.substring(beforeStart, prefixLength)
+            + value.substring(prefixLength, prefixLength + middleLength)
+            + value.substring(middleEnd, afterEnd);
     }
 
     /**
@@ -541,48 +740,49 @@ public final class BukkitRecipeSynchronizer {
         org.bukkit.NamespacedKey key();
     }
 
-    private record ShapedSignature(org.bukkit.NamespacedKey key, ItemStack result, String group, CraftingBookCategory category,
+    private record ShapedSignature(org.bukkit.NamespacedKey key, ItemKey result, String group, CraftingBookCategory category,
                                    List<String> shape, Map<Character, ChoiceSignature> ingredients) implements BukkitRecipeSignature {
     }
 
-    private record ShapelessSignature(org.bukkit.NamespacedKey key, ItemStack result, String group, CraftingBookCategory category,
+    private record ShapelessSignature(org.bukkit.NamespacedKey key, ItemKey result, String group, CraftingBookCategory category,
                                       List<ChoiceSignature> ingredients) implements BukkitRecipeSignature {
     }
 
-    private record CookingSignature(Class<? extends Recipe> type, org.bukkit.NamespacedKey key, ItemStack result, ChoiceSignature input,
+    private record CookingSignature(Class<? extends Recipe> type, org.bukkit.NamespacedKey key, ItemKey result, ChoiceSignature input,
                                     float experience, int cookingTime, String group, CookingBookCategory category) implements BukkitRecipeSignature {
     }
 
-    private record StonecuttingSignature(org.bukkit.NamespacedKey key, ItemStack result, ChoiceSignature input,
+    private record StonecuttingSignature(org.bukkit.NamespacedKey key, ItemKey result, ChoiceSignature input,
                                          String group) implements BukkitRecipeSignature {
     }
 
-    private record SmithingSignature(org.bukkit.NamespacedKey key, ItemStack result, ChoiceSignature base,
+    private record SmithingSignature(org.bukkit.NamespacedKey key, ItemKey result, ChoiceSignature base,
                                      ChoiceSignature addition) implements BukkitRecipeSignature {
     }
 
-    private record SmithingTransformSignature(org.bukkit.NamespacedKey key, ItemStack result, ChoiceSignature template,
+    private record SmithingTransformSignature(org.bukkit.NamespacedKey key, ItemKey result, ChoiceSignature template,
                                               ChoiceSignature base, ChoiceSignature addition) implements BukkitRecipeSignature {
     }
 
     private record UnknownSignature(Class<? extends Recipe> type, org.bukkit.NamespacedKey key,
-                                    ItemStack result) implements BukkitRecipeSignature {
+                                    ItemKey result) implements BukkitRecipeSignature {
     }
 
-    private record ChoiceSignature(String type, List<ItemStack> items, List<Material> materials) {
+    private sealed interface ItemKey permits StackItemKey, ReferenceItemKey {
+    }
 
-        private static ChoiceSignature of(RecipeChoice choice) {
-            if (choice == null) {
-                return new ChoiceSignature("empty", List.of(), List.of());
-            }
-            if (choice instanceof RecipeChoice.ExactChoice exactChoice) {
-                return new ChoiceSignature("exact", exactChoice.getChoices().stream().map(ItemStack::clone).toList(), List.of());
-            }
-            if (choice instanceof RecipeChoice.MaterialChoice materialChoice) {
-                return new ChoiceSignature("material", List.of(), List.copyOf(materialChoice.getChoices()));
-            }
-            ItemStack itemStack = choice.getItemStack();
-            return new ChoiceSignature(choice.getClass().getName(), itemStack != null ? List.of(itemStack.clone()) : List.of(), List.of());
-        }
+    /**
+     * A vanilla item or CustomItem, compared by the full stack.
+     */
+    private record StackItemKey(ItemStack stack) implements ItemKey {
+    }
+
+    /**
+     * An item of another plugin, compared by the identifier it references and its amount.
+     */
+    private record ReferenceItemKey(String identifier, int amount, Map<String, String> data) implements ItemKey {
+    }
+
+    private record ChoiceSignature(String type, List<ItemKey> items, List<Material> materials) {
     }
 }
