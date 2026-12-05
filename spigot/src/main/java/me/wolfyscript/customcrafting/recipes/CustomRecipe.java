@@ -365,7 +365,10 @@ public abstract class CustomRecipe<C extends CustomRecipe<C>> implements Keyed, 
     }
 
     public boolean delete(@Nullable Player player) {
-        Bukkit.getScheduler().runTask(customCrafting, () -> customCrafting.getRegistries().getRecipes().remove(getNamespacedKey()));
+        Bukkit.getScheduler().runTask(customCrafting, () -> {
+            customCrafting.getRegistries().getRecipes().remove(getNamespacedKey());
+            customCrafting.getDataHandler().refreshRecipeBook();
+        });
         try {
             if (customCrafting.getDataHandler().getActiveLoader().delete(this)) {
                 getAPI().getChat().sendMessage(player, Component.text("Recipe deleted!", NamedTextColor.GREEN));

@@ -208,6 +208,7 @@ public abstract class RecipeCache<R extends CustomRecipe<?>> {
                     if (customCrafting.getConfigHandler().getConfig().isResetCreatorAfterSave()) {
                         guiHandler.getCustomCache().getRecipeCreatorCache().reset();
                     }
+                    customCrafting.getDataHandler().refreshRecipeBook();
                 });
                 return true;
             }

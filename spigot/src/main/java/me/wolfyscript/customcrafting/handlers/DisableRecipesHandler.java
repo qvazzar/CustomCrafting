@@ -40,6 +40,8 @@ public class DisableRecipesHandler {
 
     private final Set<NamespacedKey> recipes = new HashSet<>();
     private final Map<org.bukkit.NamespacedKey, Recipe> cachedRecipes = new HashMap<>();
+    private boolean initialized;
+    private boolean recipeBookUpdateQueued;
 
     public DisableRecipesHandler(CustomCrafting customCrafting) {
         this.customCrafting = customCrafting;
@@ -58,6 +60,8 @@ public class DisableRecipesHandler {
                 }
             });
         }
+        // The recipe book is indexed once after the data is loaded, so the recipes disabled above are not refreshed one by one.
+        this.initialized = true;
     }
 
     public void saveDisabledRecipes() {
@@ -98,6 +102,7 @@ public class DisableRecipesHandler {
         recipes.add(namespacedKey);
         customCrafting.getRegistries().getRecipes().getBukkitRecipeSynchronizer().sync(recipe);
         saveDisabledRecipes();
+        queueRecipeBookUpdate();
     }
 
     /**
@@ -109,6 +114,19 @@ public class DisableRecipesHandler {
         recipes.remove(recipe.getNamespacedKey());
         customCrafting.getRegistries().getRecipes().getBukkitRecipeSynchronizer().sync(recipe);
         saveDisabledRecipes();
+        queueRecipeBookUpdate();
+    }
+
+    private void queueRecipeBookUpdate() {
+        if (!initialized || recipeBookUpdateQueued) {
+            return;
+        }
+        // Bulk toggles of a whole namespace or folder are applied on the next tick as a single recipe book update.
+        recipeBookUpdateQueued = true;
+        Bukkit.getScheduler().runTask(customCrafting, () -> {
+            recipeBookUpdateQueued = false;
+            customCrafting.getDataHandler().refreshRecipeBook();
+        });
     }
 
     public boolean isBukkitRecipeDisabled(org.bukkit.NamespacedKey namespacedKey) {

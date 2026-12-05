@@ -28,14 +28,19 @@ import com.wolfyscript.utilities.bukkit.events.compatibility.PluginIntegrationEn
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.LocalStorageSettings;
 import me.wolfyscript.customcrafting.configs.MainConfig;
+import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeBook;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.customcrafting.utils.NamespacedKeyUtils;
 import me.wolfyscript.utilities.api.WolfyUtilities;
+import me.wolfyscript.utilities.api.inventory.gui.GuiWindow;
+import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.registry.RegistryCustomItem;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
@@ -187,6 +192,31 @@ public class DataHandler implements Listener {
         }
         applyLoadedRecipes();
         configHandler.getRecipeBookConfig().index(customCrafting);
+    }
+
+    /**
+     * Re-indexes the recipe book and invalidates the cached book data of all players.
+     * New, removed and toggled recipes are visible without a reload afterwards.
+     * The cache of the recipe creator is not touched, so unfinished recipe edits are kept.
+     *
+     * <p>This must be called on the primary thread!</p>
+     */
+    public void refreshRecipeBook() {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "The recipe book can only be refreshed on the primary thread!");
+        configHandler.getRecipeBookConfig().index(customCrafting);
+        InventoryAPI<CCCache> inventoryAPI = api.getInventoryAPI(CCCache.class);
+        GuiWindow<CCCache> recipeOverview = inventoryAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW);
+        GuiWindow<CCCache> categoryOverview = inventoryAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!inventoryAPI.hasGuiHandler(player)) {
+                continue;
+            }
+            CCCache cache = inventoryAPI.getGuiHandler(player).getCustomCache();
+            cache.getRecipeBookCache().resetIndexedData();
+            // The slots of the already rendered windows may still hold buttons of removed recipes.
+            cache.getButtons(recipeOverview).clear();
+            cache.getButtons(categoryOverview).clear();
+        }
     }
 
     public DatabaseLoader getDatabaseLoader() {

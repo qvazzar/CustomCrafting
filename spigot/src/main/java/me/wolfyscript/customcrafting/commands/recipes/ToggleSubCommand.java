@@ -67,6 +67,7 @@ public class ToggleSubCommand extends AbstractSubCommand {
                             Bukkit.getOnlinePlayers().forEach(player1->player1.undiscoverRecipe(new NamespacedKey(namespacedKey.getNamespace(), namespacedKey.getKey())));
                         }
                     }
+                    customCrafting.getDataHandler().refreshRecipeBook();
                 } catch (IllegalArgumentException ex) {
                     chat.sendMessage(player, chat.translated("commands.recipes.invalid_recipe", Placeholder.unparsed("recipe", args[0])));
                 }

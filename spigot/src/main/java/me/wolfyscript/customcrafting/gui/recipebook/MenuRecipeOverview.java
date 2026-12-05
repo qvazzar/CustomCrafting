@@ -183,6 +183,9 @@ public class MenuRecipeOverview extends CCWindow {
                 if (recipeBookCache.getSubFolderPage() + 1 < recipes.size()) {
                     event.setButton(elite ? 53 : 50, NEXT_RECIPE);
                 }
+            } else {
+                // The cached recipes may be empty after the book was re-indexed; always keep the way back to the list.
+                event.setButton(49, ClusterRecipeBook.BACK_TO_LIST);
             }
         }
 

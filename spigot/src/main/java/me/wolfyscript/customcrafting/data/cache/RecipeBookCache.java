@@ -131,6 +131,18 @@ public class RecipeBookCache {
         this.subFolderPage = subFolderPage;
     }
 
+    /**
+     * Drops the recipe lists that were built from the recipe index and resets the pages,
+     * so the book rebuilds them from the registry on the next render.
+     * The selected category and the research items are kept.
+     */
+    public void resetIndexedData() {
+        this.cachedSubFolderRecipes.clear();
+        this.page = 0;
+        this.subFolderPage = 0;
+        this.prepareRecipe = true;
+    }
+
     public List<StackReference> getResearchItems() {
         return researchItems;
     }
