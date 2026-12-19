@@ -279,10 +279,21 @@ public class Result extends RecipeItemStack {
     }
 
     public void executeExtensions(@NotNull Location location, boolean isWorkstation, @Nullable Player player, int amountOfExecutions) {
-        executeExtensions(this.extensions, location, isWorkstation, player);
-        if (amountOfExecutions > 1) {
-            for (int i = 0; i < amountOfExecutions - 1; i++) {
-                executeExtensions(this.bulkExtensions, location, isWorkstation, player);
+        ExtensionRuns.execute(amountOfExecutions,
+                () -> executeExtensions(this.extensions, location, isWorkstation, player),
+                () -> executeExtensions(this.bulkExtensions, location, isWorkstation, player));
+    }
+
+    static final class ExtensionRuns {
+
+        private ExtensionRuns() {
+        }
+
+        static void execute(int count, Runnable first, Runnable bulk) {
+            if (count <= 0) return;
+            first.run();
+            for (int i = 1; i < count; i++) {
+                bulk.run();
             }
         }
     }

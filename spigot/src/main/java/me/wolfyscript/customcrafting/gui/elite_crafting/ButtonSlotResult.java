@@ -65,13 +65,12 @@ class ButtonSlotResult extends ItemInputButton<CCCache> {
                     return false;
                 } else if (!((InventoryClickEvent) event).getClick().equals(ClickType.DOUBLE_CLICK) && !ItemUtils.isAirOrNull(cacheEliteCraftingTable.getResult()) && customCrafting.getCraftManager().has(event.getWhoClicked().getUniqueId())) {
                     if (inventory.getWindow() instanceof CraftingWindow craftingWindow && (ItemUtils.isAirOrNull(clickEvent.getCursor()) || clickEvent.getCursor().isSimilar(cacheEliteCraftingTable.getResult()))) {
-                        customCrafting.getCraftManager().get(event.getWhoClicked().getUniqueId()).ifPresent(craftingData -> {
-                            final int count = customCrafting.getCraftManager().collectResult(clickEvent, craftingData, player);
-                            ItemStack[] stacks = craftingData.getRecipe().shrinkMatrix(player, inventory, count, craftingData, craftingWindow.gridSize);
-                            cacheEliteCraftingTable.setResult(null);
-                            cacheEliteCraftingTable.setContents(stacks);
-                        });
-                        customCrafting.getCraftManager().remove(event.getWhoClicked().getUniqueId());
+                        customCrafting.getCraftManager().get(player.getUniqueId()).ifPresent(craftingData ->
+                                customCrafting.getCraftManager().collectResult(clickEvent, craftingData, player, count -> {
+                                    ItemStack[] stacks = craftingData.getRecipe().shrinkMatrix(player, inventory, count, craftingData, craftingWindow.gridSize);
+                                    cacheEliteCraftingTable.setResult(null);
+                                    cacheEliteCraftingTable.setContents(stacks);
+                                }));
                     }
                 }
             }

@@ -69,12 +69,11 @@ public class EventBasedCraftRecipeHandler implements Listener {
                 event.setCancelled(true);
                 var player = (Player) event.getWhoClicked();
                 if (event.isShiftClick() || ItemUtils.isAirOrNull(cursor) || cursor.getAmount() + resultItem.getAmount() <= cursor.getMaxStackSize()) {
-                    // At this point do not change the inventory! Because that would call the PrepareItemCraftEvent, invalidating the recipe and preventing consumption of the recipe!
-                    final int count = craftManager.collectResult(event, craftingData, player);
-                    ItemStack[] matrix = craftingData.getRecipe().shrinkMatrix(player, inventory, count, craftingData, inventory.getMatrix().length == 9 ? 3 : 2);
-                    // Now all calculations are done, so we can update the inventory
-                    inventory.setMatrix(matrix);
-                    player.updateInventory();
+                    int delivered = craftManager.collectResult(event, craftingData, player, count -> {
+                        ItemStack[] matrix = craftingData.getRecipe().shrinkMatrix(player, inventory, count, craftingData, inventory.getMatrix().length == 9 ? 3 : 2);
+                        inventory.setMatrix(matrix);
+                    });
+                    if (delivered > 0) player.updateInventory();
                 }
             });
         }
