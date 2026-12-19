@@ -45,13 +45,10 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 
 abstract class CraftingWindow extends CCWindow {
 
     protected static final String RESULT = "result_slot";
-    static final List<Integer> RESULT_SLOTS = List.of(16, 25, 43);
     private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toMillis();
     private long nextMismatchWarning;
     protected final int gridSize;
@@ -69,16 +66,14 @@ abstract class CraftingWindow extends CCWindow {
         Player player = handler.getPlayer();
         CCCache cache = handler.getCustomCache();
         CacheEliteCraftingTable table = cache.getEliteWorkbench();
-        int resultSlot = cache.getButtons(this).entrySet().stream()
-                .filter(entry -> RESULT.equals(entry.getValue()))
-                .mapToInt(Map.Entry::getKey).findFirst().orElse(-1);
-        if (table == null || resultSlot < 0 || table.getCurrentGridSize() != gridSize || table.getContents() == null) {
+        if (table == null || table.getCurrentGridSize() != gridSize || table.getContents() == null) {
             event.setCancelled(true);
             reportMismatch(player);
             return true;
         }
 
         WorkbenchCollection grid = new WorkbenchCollection(gridSize, getGridX());
+        int resultSlot = grid.resultSlot();
         if (table.awaitsGridUpdate(view.getTopInventory())) {
             table.setContents(grid.readGrid(view));
             refreshResult(table, player, view, resultSlot);
@@ -90,7 +85,7 @@ abstract class CraftingWindow extends CCWindow {
         }
         int topSize = view.getTopInventory().getSize();
         WorkbenchCollection.Action action = switch (event) {
-            case InventoryClickEvent click -> grid.clickAction(click, topSize, resultSlot);
+            case InventoryClickEvent click -> grid.clickAction(click, topSize);
             case InventoryDragEvent drag -> grid.dragAction(drag, topSize);
             default -> WorkbenchCollection.Action.CANCEL;
         };
@@ -119,7 +114,6 @@ abstract class CraftingWindow extends CCWindow {
         event.setCancelled(true);
         if (action == WorkbenchCollection.Action.CANCEL || !(event instanceof InventoryClickEvent click)) return true;
         if (action == WorkbenchCollection.Action.CRAFT) {
-            if (!RESULT_SLOTS.contains(resultSlot)) return true;
             CraftingData recipe = customCrafting.getCraftManager().get(player.getUniqueId()).orElse(null);
             if (!grid.matchesGrid(view, table.getContents()) || !table.isPrepared(recipe)
                     || table.getResult() == null || !table.getResult().equals(click.getCurrentItem())) {
@@ -215,6 +209,7 @@ abstract class CraftingWindow extends CCWindow {
             int slot = collection.rawSlot(i);
             event.setButton(slot, "crafting.slot_" + i);
         }
+        event.setButton(collection.resultSlot(), RESULT);
     }
 
     public abstract int getGridX();

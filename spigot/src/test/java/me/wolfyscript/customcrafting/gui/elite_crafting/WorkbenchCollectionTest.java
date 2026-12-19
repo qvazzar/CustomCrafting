@@ -83,6 +83,32 @@ class WorkbenchCollectionTest {
         assertFalse(grid.allowsStart(topSize + 36, topSize));
     }
 
+    @ParameterizedTest
+    @CsvSource({"2,3,18,7", "3,2,27,16", "4,1,36,25", "5,1,45,25", "6,0,54,43"})
+    void onlyTreatsTheCurrentTopResultAsCraftable(int size, int x, int topSize, int result) {
+        WorkbenchCollection grid = new WorkbenchCollection(size, x);
+        assertEquals(result, grid.resultSlot());
+        InventoryClickEvent event = mock();
+        when(event.getRawSlot()).thenReturn(result);
+        when(event.getClick()).thenReturn(ClickType.LEFT);
+        when(event.getAction()).thenReturn(InventoryAction.PICKUP_ALL);
+        assertEquals(WorkbenchCollection.Action.CRAFT, grid.clickAction(event, topSize));
+
+        when(event.getClick()).thenReturn(ClickType.DOUBLE_CLICK);
+        when(event.getAction()).thenReturn(InventoryAction.COLLECT_TO_CURSOR);
+        assertEquals(WorkbenchCollection.Action.CANCEL, grid.clickAction(event, topSize));
+
+        // Slot 43 is outside player storage, so use the smaller window's result index there.
+        int local = result == 43 ? 25 : result;
+        int raw = topSize + (local < 9 ? 27 + local : local - 9);
+        when(event.getSlot()).thenReturn(local);
+        when(event.getRawSlot()).thenReturn(raw);
+        assertEquals(WorkbenchCollection.Action.COLLECT, grid.clickAction(event, topSize));
+        when(event.getClick()).thenReturn(ClickType.LEFT);
+        when(event.getAction()).thenReturn(InventoryAction.PICKUP_ALL);
+        assertEquals(WorkbenchCollection.Action.VANILLA, grid.clickAction(event, topSize));
+    }
+
     @Test
     void combinesBothInventoriesWithoutReadingTheResultOrMovingOtherItems() {
         ItemStack full = stack(64);
@@ -250,12 +276,12 @@ class WorkbenchCollectionTest {
         when(event.getClick()).thenReturn(type);
         when(event.getAction()).thenReturn(action);
         when(event.getRawSlot()).thenReturn(31);
-        assertEquals(WorkbenchCollection.Action.SYNC_GRID, collection.clickAction(event, 36, 25));
+        assertEquals(WorkbenchCollection.Action.SYNC_GRID, collection.clickAction(event, 36));
 
         when(event.getRawSlot()).thenReturn(25);
         WorkbenchCollection.Action expected = type == ClickType.LEFT || type == ClickType.RIGHT
                 ? WorkbenchCollection.Action.CRAFT : WorkbenchCollection.Action.CANCEL;
-        assertEquals(expected, collection.clickAction(event, 36, 25));
+        assertEquals(expected, collection.clickAction(event, 36));
     }
 
     @ParameterizedTest
@@ -266,7 +292,7 @@ class WorkbenchCollectionTest {
         when(event.getClick()).thenReturn(type);
         when(event.getAction()).thenReturn(action);
         when(event.getRawSlot()).thenReturn(25);
-        assertEquals(expected, collection.clickAction(event, 36, 25));
+        assertEquals(expected, collection.clickAction(event, 36));
     }
 
     @Test

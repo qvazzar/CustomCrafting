@@ -48,6 +48,16 @@ record WorkbenchCollection(int gridSize, int gridX) {
     private record Change(int rawSlot, int matrixIndex, ItemStack original, ItemStack replacement) {
     }
 
+    int resultSlot() {
+        return switch (gridSize) {
+            case 2 -> 7;
+            case 3 -> 16;
+            case 4, 5 -> 25;
+            case 6 -> 43;
+            default -> throw new IllegalArgumentException("Unsupported grid size: " + gridSize);
+        };
+    }
+
     int rawSlot(int index) {
         return gridX + index / gridSize * ROW_WIDTH + index % gridSize;
     }
@@ -63,13 +73,13 @@ record WorkbenchCollection(int gridSize, int gridX) {
         VANILLA, SYNC_GRID, COLLECT, SHIFT, CRAFT, CANCEL, BUTTON
     }
 
-    Action clickAction(InventoryClickEvent event, int topSize, int resultSlot) {
+    Action clickAction(InventoryClickEvent event, int topSize) {
         int raw = event.getRawSlot();
         boolean allowed = allowsStart(raw, topSize);
         if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR || event.getClick() == ClickType.DOUBLE_CLICK) {
             return allowed ? Action.COLLECT : Action.CANCEL;
         }
-        if (raw == resultSlot) {
+        if (raw == resultSlot()) {
             return switch (event.getClick()) {
                 case LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT -> Action.CRAFT;
                 default -> Action.CANCEL;

@@ -38,7 +38,6 @@ public class CraftingWindow5 extends CraftingWindow {
         super.onUpdateSync(event);
 
         event.setButton(18, EliteCraftingCluster.RECIPE_BOOK);
-        event.setButton(25, RESULT);
     }
 
     @Override
