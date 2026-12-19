@@ -25,6 +25,7 @@ package me.wolfyscript.customcrafting.gui.recipebook;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.gui.CCCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.recipes.*;
@@ -33,6 +34,7 @@ import me.wolfyscript.customcrafting.recipes.conditions.PermissionCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WeatherCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WorldTimeCondition;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.inventory.gui.button.CallbackButtonRender;
 import me.wolfyscript.utilities.util.NamespacedKey;
@@ -42,6 +44,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.Inventory;
 
 import java.util.ArrayList;
 
@@ -80,6 +83,19 @@ public class ClusterRecipeBook extends CCCluster {
         super(inventoryAPI, KEY, customCrafting);
     }
 
+    static void leaveBook(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen) {
+        CCCache cache = handler.getCustomCache();
+        CacheEliteCraftingTable table = cache.getRecipeBookCache().getEliteCraftingTable();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (handler.getPlayer() == null || !screen.equals(handler.getPlayer().getOpenInventory().getTopInventory())) return;
+            if (table == null) {
+                handler.close();
+            } else if (cache.getEliteWorkbench() == table && table.getSession().owns(screen)) {
+                handler.openWindow(new NamespacedKey(EliteCraftingCluster.KEY, "crafting_grid" + table.getCurrentGridSize()));
+            }
+        });
+    }
+
     @Override
     public void onInit() {
         registerGuiWindow(new MenuRecipeOverview(this, customCrafting));
@@ -105,14 +121,7 @@ public class ClusterRecipeBook extends CCCluster {
                 var book = cache.getRecipeBookCache();
                 ButtonContainerIngredient.resetButtons(guiHandler);
                 if (clickEvent.getClick().equals(ClickType.MIDDLE)) {
-                    Bukkit.getScheduler().runTask(customCrafting, () -> {
-                        if (cache.getRecipeBookCache().hasEliteCraftingTable()) {
-                            guiHandler.openCluster(EliteCraftingCluster.KEY);
-                        } else {
-                            guiHandler.close();
-                        }
-                        cache.getRecipeBookCache().setEliteCraftingTable(null);
-                    });
+                    leaveBook(customCrafting, guiHandler, guiInventory.inventory());
                     return true;
                 } else if (clickEvent.isLeftClick()) {
                     book.removePreviousResearchItem();

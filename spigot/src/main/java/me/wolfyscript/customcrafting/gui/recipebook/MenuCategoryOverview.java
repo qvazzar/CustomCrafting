@@ -28,6 +28,7 @@ import me.wolfyscript.customcrafting.configs.recipebook.RecipeContainer;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.gui.CCWindow;
+import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.lib.net.kyori.adventure.platform.bukkit.BukkitComponentSerializer;
@@ -74,7 +75,12 @@ public class MenuCategoryOverview extends CCWindow {
         getButtonBuilder().action(BACK).state(state -> state.key(ClusterMain.BACK_BOTTOM).icon(Material.BARRIER).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             ButtonContainerIngredient.resetButtons(guiHandler);
             ButtonContainerRecipeBook.resetButtons(guiHandler);
-            guiHandler.openPreviousWindow();
+            if (cache.getRecipeBookCache().hasEliteCraftingTable()
+                    && customCrafting.getConfigHandler().getRecipeBookConfig().getSortedCategories().size() == 1) {
+                ClusterRecipeBook.leaveBook(customCrafting, guiHandler, guiInventory.inventory());
+            } else {
+                guiHandler.openPreviousWindow();
+            }
             return true;
         })).register();
     }
@@ -120,7 +126,7 @@ public class MenuCategoryOverview extends CCWindow {
                 event.setButton(item, ButtonContainerRecipeBook.namespacedKey(item));
             }
         }
-        if (configHandler.getRecipeBookConfig().getSortedCategories().size() > 1) {
+        if (recipeBookCache.hasEliteCraftingTable() || configHandler.getRecipeBookConfig().getSortedCategories().size() > 1) {
             event.setButton(45, BACK);
         }
         event.setButton(47, ClusterRecipeBook.PREVIOUS_PAGE);
@@ -132,7 +138,7 @@ public class MenuCategoryOverview extends CCWindow {
     public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
         ButtonContainerIngredient.removeTasks(guiHandler);
         ButtonContainerRecipeBook.resetButtons(guiHandler);
-        guiHandler.getCustomCache().getRecipeBookCache().setEliteCraftingTable(null);
+        EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
         return super.onClose(guiHandler, guiInventory, transaction);
     }
 }

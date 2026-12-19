@@ -24,13 +24,18 @@ package me.wolfyscript.customcrafting.gui.elite_crafting;
 
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.gui.CCCluster;
 import me.wolfyscript.customcrafting.gui.recipebook.ButtonContainerIngredient;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
+import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.inventory.gui.button.buttons.ActionButton;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 public class EliteCraftingCluster extends CCCluster {
 
@@ -51,10 +56,40 @@ public class EliteCraftingCluster extends CCCluster {
         setEntry(new NamespacedKey(KEY, "crafting_3"));
 
         registerButton(new ActionButton<>(RECIPE_BOOK.getKey(), Material.KNOWLEDGE_BOOK, (cache, guiHandler, player, inventory, slot, event) -> {
-            ButtonContainerIngredient.resetButtons(guiHandler);
-            cache.getRecipeBookCache().setEliteCraftingTable(cache.getEliteWorkbench());
-            PlayerUtil.openRecipeBook(player);
+            openBook(guiHandler);
             return true;
         }));
+    }
+
+    static void openBook(GuiHandler<CCCache> handler) {
+        CCCache cache = handler.getCustomCache();
+        ButtonContainerIngredient.resetButtons(handler);
+        cache.getRecipeBookCache().setEliteCraftingTable(cache.getEliteWorkbench());
+        PlayerUtil.openRecipeBook(handler.getPlayer());
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static void finishBook(GuiHandler<CCCache> handler, Inventory inventory) {
+        CCCache cache = handler.getCustomCache();
+        CacheEliteCraftingTable table = cache.getRecipeBookCache().getEliteCraftingTable();
+        if (table != null && table == cache.getEliteWorkbench() && table.getSession().owns(inventory)) {
+            finish(cache, handler.getPlayer());
+        }
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static void finish(CCCache cache, Player player) {
+        CacheEliteCraftingTable table = cache.getEliteWorkbench();
+        if (table == null || table.getContents() == null) return;
+        ItemStack[] contents = table.getContents();
+        table.getSession().finish(player, contents, () -> {
+            table.setContents(null);
+            table.setResult(null);
+            table.setSettings(null);
+            table.setCustomItem(null);
+            table.setCurrentGridSize((byte) 0);
+            cache.getRecipeBookCache().setEliteCraftingTable(null);
+            cache.setEliteWorkbench(new CacheEliteCraftingTable());
+        });
     }
 }

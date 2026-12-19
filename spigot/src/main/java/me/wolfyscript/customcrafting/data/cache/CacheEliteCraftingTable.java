@@ -25,12 +25,14 @@ package me.wolfyscript.customcrafting.data.cache;
 import me.wolfyscript.customcrafting.configs.customitem.EliteCraftingTableSettings;
 import me.wolfyscript.utilities.api.inventory.custom_items.CustomItem;
 import me.wolfyscript.customcrafting.recipes.data.CraftingData;
+import me.wolfyscript.customcrafting.gui.elite_crafting.WorkbenchSession;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 public class CacheEliteCraftingTable {
 
+    private final WorkbenchSession session = new WorkbenchSession();
     private byte currentGridSize;
     private EliteCraftingTableSettings settings;
     private CustomItem customItem;
@@ -44,6 +46,11 @@ public class CacheEliteCraftingTable {
         this.currentGridSize = 3;
         this.result = new ItemStack(Material.AIR);
         this.settings = null;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public WorkbenchSession getSession() {
+        return session;
     }
 
     public ItemStack[] getContents() {

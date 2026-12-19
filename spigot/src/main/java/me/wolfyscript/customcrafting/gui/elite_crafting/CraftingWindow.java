@@ -45,10 +45,26 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 abstract class CraftingWindow extends CCWindow {
 
     protected static final String RESULT = "result_slot";
+    protected static final Set<Integer> CRAFTING_SLOTS_2 = craftingSlots(2, 3);
+    protected static final Set<Integer> CRAFTING_SLOTS_3 = craftingSlots(3, 2);
+    protected static final Set<Integer> CRAFTING_SLOTS_4 = craftingSlots(4, 1);
+    protected static final Set<Integer> CRAFTING_SLOTS_5 = craftingSlots(5, 1);
+    protected static final Set<Integer> CRAFTING_SLOTS_6 = craftingSlots(6, 0);
+    protected static final Map<Byte, Set<Integer>> CRAFTING_SLOTS_MAP = Map.of(
+            (byte) 2, CRAFTING_SLOTS_2,
+            (byte) 3, CRAFTING_SLOTS_3,
+            (byte) 4, CRAFTING_SLOTS_4,
+            (byte) 5, CRAFTING_SLOTS_5,
+            (byte) 6, CRAFTING_SLOTS_6
+    );
     private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toMillis();
     private long nextMismatchWarning;
     protected final int gridSize;
@@ -59,6 +75,17 @@ abstract class CraftingWindow extends CCWindow {
         this.gridSize = gridSize;
     }
 
+    private static Set<Integer> craftingSlots(int size, int x) {
+        WorkbenchCollection grid = new WorkbenchCollection(size, x);
+        return IntStream.range(0, size * size).mapToObj(grid::rawSlot).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private boolean matchesSize(CacheEliteCraftingTable table) {
+        if (table == null || table.getCurrentGridSize() != gridSize || table.getContents() == null) return false;
+        Set<Integer> slots = CRAFTING_SLOTS_MAP.get(table.getCurrentGridSize());
+        return slots != null && slots.size() == table.getContents().length;
+    }
+
     @Override
     protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
         if (event.isCancelled()) return true;
@@ -66,7 +93,7 @@ abstract class CraftingWindow extends CCWindow {
         Player player = handler.getPlayer();
         CCCache cache = handler.getCustomCache();
         CacheEliteCraftingTable table = cache.getEliteWorkbench();
-        if (table == null || table.getCurrentGridSize() != gridSize || table.getContents() == null) {
+        if (!matchesSize(table) || !table.getSession().owns(view.getTopInventory()) || handler.getWindow() != this) {
             event.setCancelled(true);
             reportMismatch(player);
             return true;
@@ -89,7 +116,14 @@ abstract class CraftingWindow extends CCWindow {
             case InventoryDragEvent drag -> grid.dragAction(drag, topSize);
             default -> WorkbenchCollection.Action.CANCEL;
         };
-        if (action == WorkbenchCollection.Action.BUTTON) return false;
+        if (action == WorkbenchCollection.Action.BUTTON) {
+            event.setCancelled(true);
+            if (event instanceof InventoryClickEvent click
+                    && EliteCraftingCluster.RECIPE_BOOK.toString().equals(cache.getButtons(this).get(click.getRawSlot()))) {
+                EliteCraftingCluster.openBook(handler);
+            }
+            return true;
+        }
         if (action == WorkbenchCollection.Action.VANILLA) return true;
         if (action == WorkbenchCollection.Action.SYNC_GRID) {
             if (!grid.matchesGrid(view, table.getContents())) {
@@ -103,7 +137,7 @@ abstract class CraftingWindow extends CCWindow {
             ItemStack[] contents = table.getContents();
             Bukkit.getScheduler().runTask(customCrafting, () -> {
                 if (handler.getWindow() != this || cache.getEliteWorkbench() != table || table.getContents() != contents
-                        || !table.awaitsGridUpdate(view.getTopInventory())
+                        || !table.getSession().owns(view.getTopInventory()) || !table.awaitsGridUpdate(view.getTopInventory())
                         || !player.getOpenInventory().getTopInventory().equals(view.getTopInventory())) return;
                 table.setContents(grid.readGrid(view));
                 refreshResult(table, player, view, resultSlot);
@@ -191,16 +225,14 @@ abstract class CraftingWindow extends CCWindow {
 
     @Override
     public void onUpdateSync(GuiUpdate<CCCache> event) {
+        CCCache cache = event.getGuiHandler().getCustomCache();
+        CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
+        WorkbenchCollection collection = new WorkbenchCollection(gridSize, getGridX());
+        if (event.getGuiHandler().getWindow() != this || !matchesSize(cacheEliteCraftingTable)
+                || !cacheEliteCraftingTable.getSession().render(event.inventory(), collection)) return;
         for (int i = 0; i < getSize(); i++) {
             event.setButton(i, ClusterMain.GLASS_BLACK);
         }
-        CCCache cache = event.getGuiHandler().getCustomCache();
-        CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-        if (cacheEliteCraftingTable.getContents() == null || cacheEliteCraftingTable.getCurrentGridSize() <= 0) {
-            cacheEliteCraftingTable.setCurrentGridSize((byte) gridSize);
-            cacheEliteCraftingTable.setContents(new ItemStack[gridSize * gridSize]);
-        }
-        WorkbenchCollection collection = new WorkbenchCollection(gridSize, getGridX());
         InventoryView open = event.getGuiHandler().getPlayer().getOpenInventory();
         if (cacheEliteCraftingTable.awaitsGridUpdate(event.inventory()) && event.inventory().equals(open.getTopInventory())) {
             cacheEliteCraftingTable.setContents(collection.readGrid(open));
@@ -219,26 +251,10 @@ abstract class CraftingWindow extends CCWindow {
         Player player = guiHandler.getPlayer();
         CCCache cache = guiHandler.getCustomCache();
         CacheEliteCraftingTable closing = cache.getEliteWorkbench();
-        if (closing.awaitsGridUpdate(transaction.getTopInventory())) {
-            closing.setContents(new WorkbenchCollection(gridSize, getGridX()).readGrid(transaction));
+        if (closing != null && closing.getSession().owns(transaction.getTopInventory())) {
+            customCrafting.getCraftManager().remove(player.getUniqueId());
+            EliteCraftingCluster.finish(cache, player);
         }
-        customCrafting.getCraftManager().remove(player.getUniqueId());
-        Bukkit.getScheduler().runTaskLater(customCrafting, () -> {
-            CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-            if (cacheEliteCraftingTable.getContents() != null) {
-                for (ItemStack itemStack : cacheEliteCraftingTable.getContents()) {
-                    if (itemStack != null && !itemStack.getType().equals(Material.AIR)) {
-                        player.getInventory().addItem(itemStack);
-                    }
-                }
-            }
-            cacheEliteCraftingTable.setCustomItem(null);
-            cacheEliteCraftingTable.setSettings(null);
-            cacheEliteCraftingTable.setResult(new ItemStack(Material.AIR));
-            cacheEliteCraftingTable.setContents(null);
-            cacheEliteCraftingTable.setCurrentGridSize((byte) 0);
-        }, 1);
         return false;
     }
-
 }
