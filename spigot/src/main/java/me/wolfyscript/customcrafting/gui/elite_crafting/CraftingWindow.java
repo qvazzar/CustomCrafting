@@ -41,10 +41,14 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,6 +57,8 @@ abstract class CraftingWindow extends CCWindow {
 
     protected static final String RESULT = "result_slot";
     static final List<Integer> RESULT_SLOTS = List.of(16, 25, 43);
+    private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toMillis();
+    private long nextMismatchWarning;
     protected final int gridSize;
     protected static final Set<Integer> CRAFTING_SLOTS_2 = Set.of(
             3, 4,
@@ -96,6 +102,61 @@ abstract class CraftingWindow extends CCWindow {
         super(cluster, namespace, size, customCrafting);
         setForceSyncUpdate(true);
         this.gridSize = gridSize;
+    }
+
+    @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        if (event.isCancelled()) return true;
+        if (!(event instanceof InventoryClickEvent click)
+                || (click.getAction() != InventoryAction.COLLECT_TO_CURSOR && click.getClick() != ClickType.DOUBLE_CLICK)) {
+            return false;
+        }
+        event.setCancelled(true);
+        InventoryView view = event.getView();
+        WorkbenchCollection collection = new WorkbenchCollection(gridSize, getGridX());
+        if (!collection.allowsStart(click.getRawSlot(), view.getTopInventory().getSize())) return true;
+
+        Player player = handler.getPlayer();
+        CCCache cache = handler.getCustomCache();
+        CacheEliteCraftingTable table = cache.getEliteWorkbench();
+        if (table == null) return true;
+        int resultSlot = cache.getButtons(this).entrySet().stream()
+                .filter(entry -> RESULT.equals(entry.getValue()))
+                .mapToInt(Map.Entry::getKey).findFirst().orElse(-1);
+        if (resultSlot < 0 || table.getCurrentGridSize() != gridSize) {
+            table.setResult(null);
+            customCrafting.getCraftManager().remove(player.getUniqueId());
+            reportMismatch(player);
+            return true;
+        }
+        WorkbenchCollection.Outcome outcome = collection.collect(view, table.getContents());
+        if (outcome == WorkbenchCollection.Outcome.GRID_UNCHANGED) return true;
+
+        table.setResult(null);
+        view.setItem(resultSlot, null);
+        customCrafting.getCraftManager().remove(player.getUniqueId());
+        if (outcome == WorkbenchCollection.Outcome.MISMATCH) {
+            reportMismatch(player);
+            return true;
+        }
+        Block block = player.getTargetBlock(null, 8);
+        table.setResult(customCrafting.getCraftManager().checkCraftingMatrix(
+                table.getContents(),
+                Conditions.Data.of(player).setBlock(block).setInventoryView(view).setEliteCraftingTableSettings(table.getSettings()),
+                RecipeType.Container.ELITE_CRAFTING,
+                table.isAdvancedCraftingRecipes() ? RecipeType.Container.CRAFTING : null
+        ).map(data -> data.getResult().item(data, player, block)).orElse(null));
+        view.setItem(resultSlot, table.getResult());
+        return true;
+    }
+
+    private void reportMismatch(Player player) {
+        player.updateInventory();
+        long now = System.currentTimeMillis();
+        if (now >= nextMismatchWarning) {
+            nextMismatchWarning = now + WARNING_INTERVAL;
+            customCrafting.getLogger().warning("Skipped item collection due to inconsistent crafting grid for " + player.getUniqueId());
+        }
     }
 
     @Override
@@ -157,9 +218,9 @@ abstract class CraftingWindow extends CCWindow {
             cacheEliteCraftingTable.setCurrentGridSize((byte) gridSize);
             cacheEliteCraftingTable.setContents(new ItemStack[gridSize * gridSize]);
         }
-        int slot;
+        WorkbenchCollection collection = new WorkbenchCollection(gridSize, getGridX());
         for (int i = 0; i < gridSize * gridSize; i++) {
-            slot = getGridX() + i + (i / gridSize) * (9 - gridSize);
+            int slot = collection.rawSlot(i);
             event.setButton(slot, "crafting.slot_" + i);
         }
     }
