@@ -22,6 +22,10 @@
 
 package me.wolfyscript.customcrafting.gui.elite_crafting;
 
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
@@ -30,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -233,6 +239,65 @@ class WorkbenchCollectionTest {
         assertEquals(WorkbenchCollection.Outcome.GRID_UNCHANGED, collection.shift(view, contents, 71));
 
         verify(view, never()).setItem(anyInt(), any());
+        verify(view, never()).setCursor(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SWAP_OFFHAND,HOTBAR_SWAP", "NUMBER_KEY,HOTBAR_SWAP", "NUMBER_KEY,HOTBAR_MOVE_AND_READD",
+            "DROP,DROP_ONE_SLOT", "CONTROL_DROP,DROP_ALL_SLOT", "LEFT,PICKUP_ALL", "RIGHT,PICKUP_HALF"})
+    void letsVanillaHandleGridActionsButBlocksSpecialKeysOnResult(ClickType type, InventoryAction action) {
+        InventoryClickEvent event = mock();
+        when(event.getClick()).thenReturn(type);
+        when(event.getAction()).thenReturn(action);
+        when(event.getRawSlot()).thenReturn(31);
+        assertEquals(WorkbenchCollection.Action.SYNC_GRID, collection.clickAction(event, 36, 25));
+
+        when(event.getRawSlot()).thenReturn(25);
+        WorkbenchCollection.Action expected = type == ClickType.LEFT || type == ClickType.RIGHT
+                ? WorkbenchCollection.Action.CRAFT : WorkbenchCollection.Action.CANCEL;
+        assertEquals(expected, collection.clickAction(event, 36, 25));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SHIFT_LEFT,MOVE_TO_OTHER_INVENTORY,CRAFT", "SHIFT_RIGHT,MOVE_TO_OTHER_INVENTORY,CRAFT",
+            "DOUBLE_CLICK,COLLECT_TO_CURSOR,CANCEL", "MIDDLE,CLONE_STACK,CANCEL", "UNKNOWN,UNKNOWN,CANCEL"})
+    void restrictsResultClicks(ClickType type, InventoryAction action, WorkbenchCollection.Action expected) {
+        InventoryClickEvent event = mock();
+        when(event.getClick()).thenReturn(type);
+        when(event.getAction()).thenReturn(action);
+        when(event.getRawSlot()).thenReturn(25);
+        assertEquals(expected, collection.clickAction(event, 36, 25));
+    }
+
+    @Test
+    void dragNeverIncludesResultOrDecorations() {
+        InventoryDragEvent event = mock();
+        when(event.getRawSlots()).thenReturn(Set.of(1, 25, 45));
+        assertEquals(WorkbenchCollection.Action.CANCEL, collection.dragAction(event, 36));
+        when(event.getRawSlots()).thenReturn(Set.of(1, 8));
+        assertEquals(WorkbenchCollection.Action.CANCEL, collection.dragAction(event, 36));
+        when(event.getRawSlots()).thenReturn(Set.of(1, 2, 45));
+        assertEquals(WorkbenchCollection.Action.SYNC_GRID, collection.dragAction(event, 36));
+        when(event.getRawSlots()).thenReturn(Set.of(36, 71));
+        assertEquals(WorkbenchCollection.Action.VANILLA, collection.dragAction(event, 36));
+    }
+
+    @Test
+    void readsAndWritesOnlyTheActualGridWithoutPredictingSlotChanges() {
+        ItemStack actual = stack(5);
+        ItemStack snapshot = stack(5);
+        when(actual.clone()).thenReturn(snapshot);
+        when(view.getItem(31)).thenReturn(actual);
+
+        ItemStack[] matrix = collection.readGrid(view);
+        assertSame(snapshot, matrix[15]);
+        assertNull(matrix[0]);
+        verify(view, never()).getItem(25);
+        verify(view, never()).getItem(36);
+
+        collection.writeGrid(view, matrix);
+        verify(view).setItem(31, snapshot);
+        verify(view).setItem(1, null);
         verify(view, never()).setCursor(any());
     }
 

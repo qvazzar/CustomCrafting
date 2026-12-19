@@ -22,6 +22,10 @@
 
 package me.wolfyscript.customcrafting.gui.elite_crafting;
 
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
@@ -55,7 +59,53 @@ record WorkbenchCollection(int gridSize, int gridX) {
         return rawSlot / ROW_WIDTH < gridSize && column >= 0 && column < gridSize;
     }
 
-    private boolean matchesGrid(InventoryView view, ItemStack[] contents) {
+    enum Action {
+        VANILLA, SYNC_GRID, COLLECT, SHIFT, CRAFT, CANCEL, BUTTON
+    }
+
+    Action clickAction(InventoryClickEvent event, int topSize, int resultSlot) {
+        int raw = event.getRawSlot();
+        boolean allowed = allowsStart(raw, topSize);
+        if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR || event.getClick() == ClickType.DOUBLE_CLICK) {
+            return allowed ? Action.COLLECT : Action.CANCEL;
+        }
+        if (raw == resultSlot) {
+            return switch (event.getClick()) {
+                case LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT -> Action.CRAFT;
+                default -> Action.CANCEL;
+            };
+        }
+        if (raw < 0) return Action.VANILLA;
+        if (!allowed) return raw < topSize ? Action.BUTTON : Action.CANCEL;
+        if (event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY) return Action.SHIFT;
+        return raw < topSize ? Action.SYNC_GRID : Action.VANILLA;
+    }
+
+    Action dragAction(InventoryDragEvent event, int topSize) {
+        boolean grid = false;
+        for (int raw : event.getRawSlots()) {
+            if (!allowsStart(raw, topSize)) return Action.CANCEL;
+            if (raw < topSize) grid = true;
+        }
+        return grid ? Action.SYNC_GRID : Action.VANILLA;
+    }
+
+    ItemStack[] readGrid(InventoryView view) {
+        ItemStack[] matrix = new ItemStack[gridSize * gridSize];
+        for (int i = 0; i < matrix.length; i++) {
+            ItemStack stack = view.getItem(rawSlot(i));
+            matrix[i] = empty(stack) ? null : stack.clone();
+        }
+        return matrix;
+    }
+
+    void writeGrid(InventoryView view, ItemStack[] matrix) {
+        for (int i = 0; i < matrix.length; i++) {
+            view.setItem(rawSlot(i), matrix[i]);
+        }
+    }
+
+    boolean matchesGrid(InventoryView view, ItemStack[] contents) {
         if (contents == null || contents.length != gridSize * gridSize) return false;
         for (int i = 0; i < contents.length; i++) {
             if (!matches(view.getItem(rawSlot(i)), contents[i])) return false;
