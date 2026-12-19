@@ -27,6 +27,7 @@ import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.gui.CCWindow;
+import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
@@ -195,7 +196,7 @@ public class MenuRecipeOverview extends CCWindow {
     public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
         ButtonContainerIngredient.removeTasks(guiHandler);
         ButtonContainerRecipeBook.resetButtons(guiHandler);
-        guiHandler.getCustomCache().getRecipeBookCache().setEliteCraftingTable(null);
+        EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
         return super.onClose(guiHandler, guiInventory, transaction);
     }
 }

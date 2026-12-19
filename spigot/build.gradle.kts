@@ -52,6 +52,17 @@ dependencies {
     compileOnly(libs.oraxen)
     compileOnly(libs.wolfyutils.spigot)
     compileOnly(libs.nbtapi)
+
+    testImplementation(platform("org.junit:junit-bom:${property("junit_version")}"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation(libs.io.papermc.paper)
+    testCompileOnly(libs.wolfyutils.spigot)
+    testImplementation("org.mockito:mockito-core:${property("mockito_version")}")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 java.sourceCompatibility = JavaVersion.VERSION_21

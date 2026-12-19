@@ -24,16 +24,22 @@ package me.wolfyscript.customcrafting.data.cache;
 
 import me.wolfyscript.customcrafting.configs.customitem.EliteCraftingTableSettings;
 import me.wolfyscript.utilities.api.inventory.custom_items.CustomItem;
+import me.wolfyscript.customcrafting.recipes.data.CraftingData;
+import me.wolfyscript.customcrafting.gui.elite_crafting.WorkbenchSession;
 import org.bukkit.Material;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 public class CacheEliteCraftingTable {
 
+    private final WorkbenchSession session = new WorkbenchSession();
     private byte currentGridSize;
     private EliteCraftingTableSettings settings;
     private CustomItem customItem;
     private ItemStack result;
     private ItemStack[] contents;
+    private Inventory pendingGrid;
+    private CraftingData preparedRecipe;
 
     public CacheEliteCraftingTable() {
         this.contents = null;
@@ -42,12 +48,19 @@ public class CacheEliteCraftingTable {
         this.settings = null;
     }
 
+    /** @since 4.19.1.4-ELY */
+    public WorkbenchSession getSession() {
+        return session;
+    }
+
     public ItemStack[] getContents() {
         return contents;
     }
 
     public void setContents(ItemStack[] contents) {
         this.contents = contents;
+        pendingGrid = null;
+        preparedRecipe = null;
     }
 
     public byte getCurrentGridSize() {
@@ -64,6 +77,28 @@ public class CacheEliteCraftingTable {
 
     public void setResult(ItemStack result) {
         this.result = result;
+        preparedRecipe = null;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void prepareResult(CraftingData recipe, ItemStack result) {
+        this.result = result;
+        this.preparedRecipe = recipe;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public boolean isPrepared(CraftingData recipe) {
+        return recipe != null && recipe == preparedRecipe;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void awaitGridUpdate(Inventory inventory) {
+        pendingGrid = inventory;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public boolean awaitsGridUpdate(Inventory inventory) {
+        return pendingGrid != null && pendingGrid.equals(inventory);
     }
 
     public boolean isAdvancedCraftingRecipes() {

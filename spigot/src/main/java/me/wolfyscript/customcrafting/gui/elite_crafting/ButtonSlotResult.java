@@ -26,73 +26,37 @@ import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
+import me.wolfyscript.customcrafting.recipes.data.CraftingData;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.utilities.api.inventory.gui.button.ButtonState;
 import me.wolfyscript.utilities.api.inventory.gui.button.buttons.ItemInputButton;
-import me.wolfyscript.utilities.util.inventory.InventoryUtils;
-import me.wolfyscript.utilities.util.inventory.ItemUtils;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
-import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 class ButtonSlotResult extends ItemInputButton<CCCache> {
 
     ButtonSlotResult(CustomCrafting customCrafting) {
-        super("result_slot", new ButtonState<>("", Material.AIR, (cache, guiHandler, player, inventory, slot, event) -> {
-            CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-            if (event instanceof InventoryClickEvent clickEvent && inventory.getWindow() instanceof CraftingWindow) {
-                if (!CraftingWindow.RESULT_SLOTS.contains(slot) || slot != clickEvent.getSlot()) { // # issue: We don't want to cause a recipe consumption when the result button wasn't actually clicked!
-                    return true;
-                }
-                if (clickEvent.getAction().equals(InventoryAction.MOVE_TO_OTHER_INVENTORY) && event.getView().getBottomInventory().equals(clickEvent.getClickedInventory())) {
-                    ItemStack itemStack = clickEvent.getCurrentItem() != null ? clickEvent.getCurrentItem().clone() : new ItemStack(Material.AIR);
-                    if (!InventoryUtils.hasInventorySpace(cacheEliteCraftingTable.getContents(), itemStack)) {
-                        return true;
-                    }
-                    for (int i = 0; i < cacheEliteCraftingTable.getCurrentGridSize() * cacheEliteCraftingTable.getCurrentGridSize(); i++) {
-                        ItemStack item = cacheEliteCraftingTable.getContents()[i];
-                        if (item == null) {
-                            cacheEliteCraftingTable.getContents()[i] = itemStack;
-                            break;
-                        } else if ((item.isSimilar(itemStack) || itemStack.isSimilar(item)) && item.getAmount() + itemStack.getAmount() <= itemStack.getMaxStackSize()) {
-                            cacheEliteCraftingTable.getContents()[i].setAmount(item.getAmount() + itemStack.getAmount());
-                            break;
-                        }
-                    }
-                    return false;
-                } else if (!((InventoryClickEvent) event).getClick().equals(ClickType.DOUBLE_CLICK) && !ItemUtils.isAirOrNull(cacheEliteCraftingTable.getResult()) && customCrafting.getCraftManager().has(event.getWhoClicked().getUniqueId())) {
-                    if (inventory.getWindow() instanceof CraftingWindow craftingWindow && (ItemUtils.isAirOrNull(clickEvent.getCursor()) || clickEvent.getCursor().isSimilar(cacheEliteCraftingTable.getResult()))) {
-                        customCrafting.getCraftManager().get(event.getWhoClicked().getUniqueId()).ifPresent(craftingData -> {
-                            final int count = customCrafting.getCraftManager().collectResult(clickEvent, craftingData, player);
-                            ItemStack[] stacks = craftingData.getRecipe().shrinkMatrix(player, inventory, count, craftingData, craftingWindow.gridSize);
-                            cacheEliteCraftingTable.setResult(null);
-                            cacheEliteCraftingTable.setContents(stacks);
-                        });
-                        customCrafting.getCraftManager().remove(event.getWhoClicked().getUniqueId());
-                    }
-                }
-            }
-            return true;
-        }, (cache, guiHandler, player, inventory, itemStack, slot, event) -> {
-            CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-            if (inventory.getWindow() instanceof CraftingWindow) {
-                cacheEliteCraftingTable.setResult(null);
-            }
-        }, (cache, guiHandler, player, inventory, itemStack, slot, b) -> {
-            CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-            Block block = player.getTargetBlock(null, 8);
-            cacheEliteCraftingTable.setResult(customCrafting.getCraftManager().checkCraftingMatrix(
-                    cacheEliteCraftingTable.getContents(),
-                    Conditions.Data.of(player).setBlock(block).setInventoryView(player.getOpenInventory()).setEliteCraftingTableSettings(cacheEliteCraftingTable.getSettings()),
-                    RecipeType.Container.ELITE_CRAFTING,
-                    cacheEliteCraftingTable.isAdvancedCraftingRecipes() ? RecipeType.Container.CRAFTING : null
-            ).map(data -> data.getResult().item(data, player, block)).orElse(null));
-        }, (hashMap, cache, guiHandler, player, inventory, itemStack, slot, help) -> {
-            CacheEliteCraftingTable cacheEliteCraftingTable = cache.getEliteWorkbench();
-            return cacheEliteCraftingTable.getResult() != null ? cacheEliteCraftingTable.getResult() : new ItemStack(Material.AIR);
-        }));
+        super("result_slot", new ButtonState<>("", Material.AIR,
+                (cache, guiHandler, player, inventory, slot, event) -> true,
+                (cache, guiHandler, player, inventory, itemStack, slot, b) ->
+                        prepare(customCrafting, cache.getEliteWorkbench(), player, player.getOpenInventory()),
+                (hashMap, cache, guiHandler, player, inventory, itemStack, slot, help) -> {
+                    ItemStack result = cache.getEliteWorkbench().getResult();
+                    return result != null ? result : new ItemStack(Material.AIR);
+                }));
+    }
+
+    static void prepare(CustomCrafting customCrafting, CacheEliteCraftingTable table, Player player, InventoryView view) {
+        Block block = player.getTargetBlock(null, 8);
+        CraftingData recipe = customCrafting.getCraftManager().checkCraftingMatrix(
+                table.getContents(),
+                Conditions.Data.of(player).setBlock(block).setInventoryView(view).setEliteCraftingTableSettings(table.getSettings()),
+                RecipeType.Container.ELITE_CRAFTING,
+                table.isAdvancedCraftingRecipes() ? RecipeType.Container.CRAFTING : null
+        ).orElse(null);
+        table.prepareResult(recipe, recipe == null ? null : recipe.getResult().item(recipe, player, block));
     }
 }

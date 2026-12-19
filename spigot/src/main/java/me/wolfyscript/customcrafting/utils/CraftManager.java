@@ -37,6 +37,7 @@ import me.wolfyscript.utilities.util.RandomCollection;
 import me.wolfyscript.utilities.util.inventory.InventoryUtils;
 import me.wolfyscript.utilities.util.inventory.ItemUtils;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.CraftingInventory;
@@ -45,6 +46,7 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
+import java.util.function.IntConsumer;
 
 public final class CraftManager {
 
@@ -120,26 +122,43 @@ public final class CraftManager {
     }
 
     public int collectResult(InventoryClickEvent event, CraftingData craftingData, Player player) {
-        if (event.getClickedInventory() == null) return 0;
-        CraftingRecipe<?, ?> recipe = craftingData.getRecipe();
-        if (recipe != null) {
-            Result recipeResult = craftingData.getResult();
-            editStatistics(player, event.getClickedInventory(), recipe);
-            setPlayerCraftTime(player, recipe);
-            remove(event.getWhoClicked().getUniqueId());
-            return calculateClick(player, event, craftingData, recipe, recipeResult);
-        }
-        remove(event.getWhoClicked().getUniqueId());
-        return 0;
+        // Legacy callers consume the returned count themselves.
+        return collectResult(event, craftingData, player, count -> {});
     }
 
-    private void editStatistics(Player player, Inventory inventory, CraftingRecipe<?, ?> recipe) {
+    /**
+     * Prepares the result, consumes ingredients, then delivers the result and applies craft effects.
+     *
+     * @param consume receives the number of prepared crafts before delivery
+     * @return the number of crafts, or zero when no result was delivered
+     * @since 4.19.1.4-ELY
+     */
+    public int collectResult(InventoryClickEvent event, CraftingData craftingData, Player player, IntConsumer consume) {
+        Inventory inventory = event.getClickedInventory();
+        CraftingRecipe<?, ?> recipe = craftingData.getRecipe();
+        if (inventory == null || recipe == null) return 0;
+        Result recipeResult = craftingData.getResult();
+        Location location = inventory.getLocation();
+        Delivery delivery = prepareDelivery(player, event, craftingData, recipeResult);
+        return delivery.complete(count -> {
+            // Updating a vanilla matrix may synchronously prepare the next recipe.
+            remove(player.getUniqueId());
+            if (!event.isShiftClick()) recipeResult.removeCachedItem(player);
+            consume.accept(count);
+        }, count -> {
+            editStatistics(player, location, recipe);
+            setPlayerCraftTime(player, recipe);
+            recipeResult.executeExtensions(location == null ? player.getLocation() : location, location != null, player, count);
+        });
+    }
+
+    private void editStatistics(Player player, Location location, CraftingRecipe<?, ?> recipe) {
         CCPlayerData playerStore = PlayerUtil.getStore(player);
         playerStore.increaseRecipeCrafts(recipe.getNamespacedKey(), 1);
         playerStore.increaseTotalCrafts(1);
 
-        var advanced = customCrafting.getApi().getCore().getPersistentStorage().getOrCreateWorldStorage(player.getWorld())
-            .getBlock(inventory.getLocation())
+        boolean advanced = location != null && customCrafting.getApi().getCore().getPersistentStorage().getOrCreateWorldStorage(player.getWorld())
+            .getBlock(location)
             .flatMap(block -> block.getData(CustomItemBlockData.ID, CustomItemBlockData.class))
             .map(data -> data.getNamespacedKey().equals(CustomCrafting.ADVANCED_CRAFTING_TABLE))
             .orElse(false);
@@ -157,39 +176,61 @@ public final class CraftManager {
         }
     }
 
-    private int calculateClick(Player player, InventoryClickEvent event, CraftingData craftingData, CraftingRecipe<?, ?> recipe, Result recipeResult) {
-        var result = recipeResult.item(craftingData, player, null);
-        var inventory = event.getClickedInventory();
-        int possible = event.isShiftClick() ? Math.min(InventoryUtils.getInventorySpace(player.getInventory(), result) / result.getAmount(), craftingData.getPossibleResultAmount()) : 1;
-        recipeResult.executeExtensions(inventory.getLocation() == null ? event.getWhoClicked().getLocation() : inventory.getLocation(), inventory.getLocation() != null, (Player) event.getWhoClicked(), possible);
+    private Delivery prepareDelivery(Player player, InventoryClickEvent event, CraftingData craftingData, Result recipeResult) {
+        ItemStack result = recipeResult.item(craftingData, player, null);
+        if (ItemUtils.isAirOrNull(result)) return Delivery.NONE;
         if (event.isShiftClick()) {
-            if (possible > 0) {
-                RandomCollection<StackReference> results = recipeResult.randomChoices(player);
-                for (int i = 0; i < possible; i++) {
-                    var reference = results.next();
-                    if (reference != null) {
-                        var item = recipeResult.item(craftingData, reference, player, null);
-                        if (InventoryUtils.hasInventorySpace(player, item)) {
-                            player.getInventory().addItem(item);
-                        } else {
-                            var loc = player.getLocation();
-                            loc.getWorld().dropItem(loc, item);
-                        }
-                    }
-                }
+            int possible = Delivery.capacity(InventoryUtils.getInventorySpace(player.getInventory(), result),
+                    result.getAmount(), craftingData.getPossibleResultAmount());
+            if (possible == 0) return Delivery.NONE;
+            RandomCollection<StackReference> results = recipeResult.randomChoices(player);
+            List<ItemStack> items = new ArrayList<>();
+            for (int i = 0; i < possible; i++) {
+                StackReference reference = results.next();
+                if (reference == null) continue;
+                ItemStack item = recipeResult.item(craftingData, reference, player, null);
+                if (!ItemUtils.isAirOrNull(item)) items.add(item.clone());
             }
-            return possible;
+            return new Delivery(items.size(), () -> deliverItems(player, items));
         }
+
         ItemStack cursor = event.getCursor();
-        if (ItemUtils.isAirOrNull(cursor) || (result.isSimilar(cursor) && cursor.getAmount() + result.getAmount() <= cursor.getMaxStackSize())) {
-            if (ItemUtils.isAirOrNull(cursor)) {
-                event.setCursor(result);
+        boolean empty = ItemUtils.isAirOrNull(cursor);
+        if (!empty && !result.isSimilar(cursor)) return Delivery.NONE;
+        int space = empty ? result.getMaxStackSize() : cursor.getMaxStackSize() - cursor.getAmount();
+        if (Delivery.capacity(space, result.getAmount(), 1) == 0) return Delivery.NONE;
+        ItemStack collected = empty ? result.clone() : cursor.asQuantity(cursor.getAmount() + result.getAmount());
+        return new Delivery(1, () -> event.getView().setCursor(collected));
+    }
+
+    private void deliverItems(Player player, List<ItemStack> items) {
+        for (ItemStack item : items) {
+            if (InventoryUtils.hasInventorySpace(player, item)) {
+                for (ItemStack leftover : player.getInventory().addItem(item).values()) {
+                    player.getWorld().dropItem(player.getLocation(), leftover);
+                }
             } else {
-                cursor.setAmount(cursor.getAmount() + result.getAmount());
+                player.getWorld().dropItem(player.getLocation(), item);
             }
-            recipeResult.removeCachedItem(player);
-        } else return 0;
-        return possible;
+        }
+    }
+
+    record Delivery(int count, Runnable deliver) {
+
+        private static final Delivery NONE = new Delivery(0, () -> {});
+
+        static int capacity(int space, int amount, int available) {
+            if (space <= 0 || amount <= 0 || available <= 0) return 0;
+            return Math.min(space / amount, available);
+        }
+
+        int complete(IntConsumer consume, IntConsumer effects) {
+            if (count <= 0) return 0;
+            consume.accept(count);
+            deliver.run();
+            effects.accept(count);
+            return count;
+        }
     }
 
     /**

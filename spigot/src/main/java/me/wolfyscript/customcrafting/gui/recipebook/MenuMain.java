@@ -30,9 +30,11 @@ import me.wolfyscript.customcrafting.gui.CCWindow;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
+import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
-import org.bukkit.Bukkit;
+import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import org.bukkit.Material;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 class MenuMain extends CCWindow {
@@ -50,14 +52,7 @@ class MenuMain extends CCWindow {
             registerButton(new ButtonCategoryMain(categoryId, customCrafting));
         }
         getButtonBuilder().action(BACK_BOTTOM).state(s -> s.key(ClusterMain.BACK_BOTTOM).icon(Material.BARRIER).action((cache, guiHandler, player, guiInventory, i, event) -> {
-            Bukkit.getScheduler().runTask(customCrafting, () -> {
-                if (cache.getRecipeBookCache().hasEliteCraftingTable()) {
-                    guiHandler.openCluster(EliteCraftingCluster.KEY);
-                } else {
-                    guiHandler.close();
-                }
-                cache.getRecipeBookCache().setEliteCraftingTable(null);
-            });
+            ClusterRecipeBook.leaveBook(customCrafting, guiHandler, guiInventory.inventory());
             return true;
         })).register();
     }
@@ -88,5 +83,11 @@ class MenuMain extends CCWindow {
             }
         }
         event.setButton(getSize() - 5, BACK_BOTTOM);
+    }
+
+    @Override
+    public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
+        EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
+        return super.onClose(guiHandler, guiInventory, transaction);
     }
 }
