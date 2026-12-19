@@ -55,8 +55,55 @@ record WorkbenchCollection(int gridSize, int gridX) {
         return rawSlot / ROW_WIDTH < gridSize && column >= 0 && column < gridSize;
     }
 
+    private boolean matchesGrid(InventoryView view, ItemStack[] contents) {
+        if (contents == null || contents.length != gridSize * gridSize) return false;
+        for (int i = 0; i < contents.length; i++) {
+            if (!matches(view.getItem(rawSlot(i)), contents[i])) return false;
+        }
+        return true;
+    }
+
+    Outcome shift(InventoryView view, ItemStack[] contents, int raw) {
+        int topSize = view.getTopInventory().getSize();
+        if (!allowsStart(raw, topSize)) return Outcome.GRID_UNCHANGED;
+        if (!matchesGrid(view, contents)) return Outcome.MISMATCH;
+        ItemStack source = view.getItem(raw);
+        if (empty(source)) return Outcome.GRID_UNCHANGED;
+        boolean fromGrid = raw < topSize;
+        int targetCount = fromGrid ? PLAYER_STORAGE_SIZE : contents.length;
+        int remaining = source.getAmount();
+        int limit = source.getMaxStackSize();
+        if (remaining <= 0 || remaining > limit) return Outcome.MISMATCH;
+
+        List<Change> changes = new ArrayList<>();
+        int firstEmpty = -1;
+        for (int i = 0; i < targetCount && remaining > 0; i++) {
+            int target = fromGrid ? topSize + PLAYER_STORAGE_SIZE - 1 - i : rawSlot(i);
+            ItemStack stack = view.getItem(target);
+            if (empty(stack)) {
+                if (firstEmpty < 0) firstEmpty = target;
+            } else if (source.isSimilar(stack) && stack.getAmount() < limit) {
+                int moved = Math.min(remaining, limit - stack.getAmount());
+                changes.add(new Change(target, fromGrid ? -1 : i, stack.clone(), stack.asQuantity(stack.getAmount() + moved)));
+                remaining -= moved;
+            }
+        }
+        if (remaining > 0 && firstEmpty >= 0) {
+            changes.add(new Change(firstEmpty, fromGrid ? -1 : matrixIndex(firstEmpty), null, source.asQuantity(remaining)));
+            remaining = 0;
+        }
+        if (remaining == source.getAmount()) return Outcome.GRID_UNCHANGED;
+        ItemStack remainder = remaining == 0 ? null : source.asQuantity(remaining);
+        changes.addFirst(new Change(raw, fromGrid ? matrixIndex(raw) : -1, source.clone(), remainder));
+        return apply(view, contents, changes, null, null);
+    }
+
+    private int matrixIndex(int raw) {
+        return raw / ROW_WIDTH * gridSize + raw % ROW_WIDTH - gridX;
+    }
+
     Outcome collect(InventoryView view, ItemStack[] contents) {
-        if (contents == null || contents.length != gridSize * gridSize) return Outcome.MISMATCH;
+        if (!matchesGrid(view, contents)) return Outcome.MISMATCH;
         ItemStack cursor = view.getCursor();
         if (empty(cursor) || cursor.getAmount() >= cursor.getMaxStackSize()) return Outcome.GRID_UNCHANGED;
 
@@ -64,7 +111,6 @@ record WorkbenchCollection(int gridSize, int gridX) {
         for (int index = 0; index < contents.length; index++) {
             int raw = rawSlot(index);
             ItemStack stack = view.getItem(raw);
-            if (!matches(stack, contents[index])) return Outcome.MISMATCH;
             if (!empty(stack) && cursor.isSimilar(stack)) sources.add(new Source(raw, index, stack));
         }
         int topSize = view.getTopInventory().getSize();
@@ -87,8 +133,10 @@ record WorkbenchCollection(int gridSize, int gridX) {
             ItemStack replacement = remaining == 0 ? null : source.stack().asQuantity(remaining);
             changes.add(new Change(source.rawSlot(), source.matrixIndex(), source.stack().clone(), replacement));
         }
-        apply(view, changes, cursor.clone(), cursor.asQuantity(result.cursorAmount()));
+        return apply(view, contents, changes, cursor.clone(), cursor.asQuantity(result.cursorAmount()));
+    }
 
+    private static Outcome updateGrid(ItemStack[] contents, List<Change> changes) {
         boolean gridChanged = false;
         for (Change change : changes) {
             if (change.matrixIndex() >= 0) {
@@ -99,7 +147,7 @@ record WorkbenchCollection(int gridSize, int gridX) {
         return gridChanged ? Outcome.GRID_CHANGED : Outcome.GRID_UNCHANGED;
     }
 
-    private static void apply(InventoryView view, List<Change> changes, ItemStack cursor, ItemStack collected) {
+    private static Outcome apply(InventoryView view, ItemStack[] contents, List<Change> changes, ItemStack cursor, ItemStack collected) {
         int attempted = 0;
         boolean cursorAttempted = false;
         try {
@@ -107,8 +155,10 @@ record WorkbenchCollection(int gridSize, int gridX) {
                 attempted++;
                 view.setItem(change.rawSlot(), change.replacement());
             }
-            cursorAttempted = true;
-            view.setCursor(collected);
+            if (collected != null) {
+                cursorAttempted = true;
+                view.setCursor(collected);
+            }
         } catch (RuntimeException failure) {
             if (cursorAttempted) restore(() -> view.setCursor(cursor), failure);
             for (int i = attempted - 1; i >= 0; i--) {
@@ -117,6 +167,7 @@ record WorkbenchCollection(int gridSize, int gridX) {
             }
             throw failure;
         }
+        return updateGrid(contents, changes);
     }
 
     private static void restore(Runnable action, RuntimeException failure) {

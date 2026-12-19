@@ -107,14 +107,17 @@ abstract class CraftingWindow extends CCWindow {
     @Override
     protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
         if (event.isCancelled()) return true;
-        if (!(event instanceof InventoryClickEvent click)
-                || (click.getAction() != InventoryAction.COLLECT_TO_CURSOR && click.getClick() != ClickType.DOUBLE_CLICK)) {
+        if (!(event instanceof InventoryClickEvent click)) return false;
+        boolean shift = click.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY;
+        if (!shift && click.getAction() != InventoryAction.COLLECT_TO_CURSOR && click.getClick() != ClickType.DOUBLE_CLICK) {
             return false;
         }
-        event.setCancelled(true);
         InventoryView view = event.getView();
         WorkbenchCollection collection = new WorkbenchCollection(gridSize, getGridX());
-        if (!collection.allowsStart(click.getRawSlot(), view.getTopInventory().getSize())) return true;
+        boolean transferable = collection.allowsStart(click.getRawSlot(), view.getTopInventory().getSize());
+        if (shift && !transferable) return false;
+        event.setCancelled(true);
+        if (!transferable) return true;
 
         Player player = handler.getPlayer();
         CCCache cache = handler.getCustomCache();
@@ -129,7 +132,9 @@ abstract class CraftingWindow extends CCWindow {
             reportMismatch(player);
             return true;
         }
-        WorkbenchCollection.Outcome outcome = collection.collect(view, table.getContents());
+        WorkbenchCollection.Outcome outcome = shift
+                ? collection.shift(view, table.getContents(), click.getRawSlot())
+                : collection.collect(view, table.getContents());
         if (outcome == WorkbenchCollection.Outcome.GRID_UNCHANGED) return true;
 
         table.setResult(null);
@@ -155,7 +160,7 @@ abstract class CraftingWindow extends CCWindow {
         long now = System.currentTimeMillis();
         if (now >= nextMismatchWarning) {
             nextMismatchWarning = now + WARNING_INTERVAL;
-            customCrafting.getLogger().warning("Skipped item collection due to inconsistent crafting grid for " + player.getUniqueId());
+            customCrafting.getLogger().warning("Skipped item transfer due to inconsistent crafting grid for " + player.getUniqueId());
         }
     }
 

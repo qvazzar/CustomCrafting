@@ -158,6 +158,84 @@ class WorkbenchCollectionTest {
         assertSame(ingredient, contents[0]);
     }
 
+    @Test
+    void shiftIntoGridTopsUpMultipleStacksBeforeUsingTheFirstVacancy() {
+        ItemStack source = stack(10);
+        ItemStack first = stack(60);
+        ItemStack second = stack(61);
+        ItemStack full = stack(64);
+        ItemStack remainder = stack(3);
+        when(view.getItem(36)).thenReturn(source);
+        when(source.getMaxStackSize()).thenReturn(64);
+        when(source.isSimilar(first)).thenReturn(true);
+        when(source.isSimilar(second)).thenReturn(true);
+        when(first.asQuantity(64)).thenReturn(full);
+        when(second.asQuantity(64)).thenReturn(full);
+        when(source.asQuantity(3)).thenReturn(remainder);
+        contents[1] = first;
+        contents[15] = second;
+        when(view.getItem(2)).thenReturn(first);
+        when(view.getItem(31)).thenReturn(second);
+
+        assertEquals(WorkbenchCollection.Outcome.GRID_CHANGED, collection.shift(view, contents, 36));
+
+        verify(view).setItem(36, null);
+        verify(view).setItem(2, full);
+        verify(view).setItem(31, full);
+        verify(view).setItem(1, remainder);
+        verify(view, never()).setCursor(any());
+        assertSame(remainder, contents[0]);
+        assertSame(full, contents[1]);
+        assertSame(full, contents[15]);
+    }
+
+    @Test
+    void shiftFromGridUsesReversePlayerSlotOrderAndPreservesTheRemainder() {
+        ItemStack source = stack(10);
+        ItemStack other = stack(1);
+        ItemStack partial = stack(14);
+        ItemStack full = stack(16);
+        ItemStack remainder = stack(6);
+        contents[15] = source;
+        when(view.getItem(31)).thenReturn(source);
+        when(source.getMaxStackSize()).thenReturn(16);
+        when(source.isSimilar(partial)).thenReturn(true);
+        when(partial.asQuantity(16)).thenReturn(full);
+        when(source.asQuantity(6)).thenReturn(remainder);
+        for (int raw = 36; raw < 72; raw++) {
+            when(view.getItem(raw)).thenReturn(other);
+        }
+        when(view.getItem(36)).thenReturn(partial);
+        when(view.getItem(71)).thenReturn(partial);
+
+        assertEquals(WorkbenchCollection.Outcome.GRID_CHANGED, collection.shift(view, contents, 31));
+
+        InOrder writes = inOrder(view);
+        writes.verify(view).setItem(31, remainder);
+        writes.verify(view).setItem(71, full);
+        writes.verify(view).setItem(36, full);
+        assertSame(remainder, contents[15]);
+        verify(view, never()).setCursor(any());
+    }
+
+    @Test
+    void shiftIntoFullGridLeavesSourceAndCursorUntouched() {
+        ItemStack source = stack(8);
+        ItemStack full = stack(64);
+        when(source.getMaxStackSize()).thenReturn(64);
+        when(source.isSimilar(full)).thenReturn(true);
+        when(view.getItem(71)).thenReturn(source);
+        for (int index = 0; index < contents.length; index++) {
+            contents[index] = full;
+            when(view.getItem(collection.rawSlot(index))).thenReturn(full);
+        }
+
+        assertEquals(WorkbenchCollection.Outcome.GRID_UNCHANGED, collection.shift(view, contents, 71));
+
+        verify(view, never()).setItem(anyInt(), any());
+        verify(view, never()).setCursor(any());
+    }
+
     private static ItemStack stack(int amount) {
         ItemStack stack = mock();
         when(stack.getAmount()).thenReturn(amount);
