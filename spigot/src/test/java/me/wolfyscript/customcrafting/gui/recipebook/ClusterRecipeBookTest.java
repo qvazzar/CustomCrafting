@@ -3,15 +3,23 @@ package me.wolfyscript.customcrafting.gui.recipebook;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.configs.recipebook.Category;
+import me.wolfyscript.customcrafting.configs.recipebook.CategoryFilter;
+import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
+import me.wolfyscript.customcrafting.configs.recipebook.RecipeContainer;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
+import me.wolfyscript.customcrafting.handlers.ConfigHandler;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.registry.CCRegistries;
+import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
+import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.UnsafeValues;
 import org.bukkit.entity.Player;
@@ -23,19 +31,25 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -154,6 +168,175 @@ class ClusterRecipeBookTest {
         }
     }
 
+    @Test
+    void categoryButtonsReadCurrentCategoryAndFiltersAfterRepeatedReloads() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler configHandler = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(configHandler);
+        when(configHandler.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        CCRegistries registries = mock(CCRegistries.class);
+        RegistryRecipes recipes = mock(RegistryRecipes.class);
+        RecipeBookIndex index = mock(RecipeBookIndex.class);
+        when(plugin.getRegistries()).thenReturn(registries);
+        when(registries.getRecipes()).thenReturn(recipes);
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        NamespacedKey key = new NamespacedKey("recipes", "example");
+        when(index.visible(eq(fixture.player), any(), eq(null))).thenAnswer(
+                call -> call.getArgument(1) == recipes.get(key));
+        try (MockedConstruction<ItemStack> stacks = mockConstruction(ItemStack.class);
+             MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            RecipeBookConfig initial = new RecipeBookConfig();
+            CustomRecipe<?> beforeReload = mock(CustomRecipe.class);
+            doReturn(beforeReload).when(recipes).get(key);
+            initial.registerCategory("crafting", new IndexedCategory(new RecipeContainer(plugin, key), null));
+            when(configHandler.getRecipeBookConfig()).thenReturn(initial);
+            ButtonCategoryMain categoryButton = new ButtonCategoryMain("crafting", plugin);
+            ButtonCategoryItem filterButton = new ButtonCategoryItem(plugin);
+            when(fixture.click.isLeftClick()).thenReturn(true);
+
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            for (int reload = 0; reload < 2; reload++) {
+                fixture.book.resetIndexedData();
+                RecipeBookConfig updated = new RecipeBookConfig();
+                CustomRecipe<?> recipe = mock(CustomRecipe.class);
+                doReturn(recipe).when(recipes).get(key);
+                ItemStack icon = mock(ItemStack.class);
+                Category category = new IndexedCategory(new RecipeContainer(plugin, key), icon);
+                updated.registerCategory("crafting", category);
+                updated.registerFilter("all", new CategoryFilter());
+                CategoryFilter filter = new CategoryFilter();
+                updated.registerFilter("selected_" + reload, filter);
+                when(configHandler.getRecipeBookConfig()).thenReturn(updated);
+
+                categoryButton.render(fixture.handler, fixture.player, fixture.gui, fixture.screen, null, reload, false);
+                categoryButton.execute(fixture.handler, fixture.player, fixture.gui, reload, fixture.click);
+                filterButton.execute(fixture.handler, fixture.player, fixture.gui, 49, fixture.click);
+
+                verify(fixture.screen).setItem(reload, icon);
+                assertSame(category, fixture.book.getCategory());
+                assertSame(filter, fixture.book.getCategoryFilter().orElseThrow());
+                assertEquals(List.of(recipe), fixture.book.getCategory().getRecipes(fixture.player, filter, null));
+            }
+        }
+    }
+
+    @Test
+    void backRestoresPagesEvenWhenWindowReplacementClosesThePreviousInventory() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler configHandler = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(configHandler);
+        when(configHandler.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        doAnswer(call -> {
+            Inventory previous = fixture.view.getTopInventory();
+            Inventory next = mock(Inventory.class);
+            when(fixture.view.getTopInventory()).thenReturn(next);
+            ClusterRecipeBook.closeBook(plugin, fixture.handler, previous);
+            return null;
+        }).when(fixture.handler).openWindow(any(NamespacedKey.class));
+        Category category = mock(Category.class);
+        CategoryFilter filter = mock(CategoryFilter.class);
+        fixture.book.openCategory(category);
+        fixture.book.setCategoryFilter(filter);
+        fixture.book.setPage(2);
+        ClusterRecipeBook.openCurrent(fixture.handler);
+        fixture.book.openRecipe(List.of(mock(CustomRecipe.class)), 0);
+        ClusterRecipeBook.openCurrent(fixture.handler);
+        ItemStack lookup = mock(ItemStack.class);
+        ItemStack snapshot = mock(ItemStack.class);
+        when(lookup.clone()).thenReturn(snapshot);
+        fixture.book.openLookup(lookup, true);
+        ClusterRecipeBook.openCurrent(fixture.handler);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.view.getTopInventory());
+            assertEquals(Section.RECIPE, fixture.book.getSection());
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.view.getTopInventory());
+            assertEquals(Section.CATEGORY, fixture.book.getSection());
+            assertSame(category, fixture.book.getCategory());
+            assertSame(filter, fixture.book.getCategoryFilter().orElseThrow());
+            assertEquals(2, fixture.book.getPage());
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.view.getTopInventory());
+            assertEquals(Section.MAIN, fixture.book.getSection());
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.view.getTopInventory());
+            verify(fixture.handler, times(1)).openWindow(ClusterRecipeBook.MAIN_MENU);
+            verify(fixture.handler, never()).close();
+        }
+    }
+
+    @Test
+    void backWithoutHistoryReturnsToHomeWithoutClosing() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler configHandler = mock(ConfigHandler.class);
+        when(plugin.getConfigHandler()).thenReturn(configHandler);
+        when(configHandler.getRecipeBookConfig()).thenReturn(new RecipeBookConfig());
+        Fixture fixture = new Fixture(plugin);
+        fixture.book.home(mock(Category.class));
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.screen);
+
+            assertEquals(Section.MAIN, fixture.book.getSection());
+            verify(fixture.handler).openWindow(ClusterRecipeBook.MAIN_MENU);
+            verify(fixture.handler, never()).close();
+        }
+    }
+
+    @Test
+    void backOnSingleCategoryHomeKeepsItsPage() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler configHandler = mock(ConfigHandler.class);
+        when(plugin.getConfigHandler()).thenReturn(configHandler);
+        RecipeBookConfig config = new RecipeBookConfig();
+        Category onlyCategory = mock(Category.class);
+        config.registerCategory("crafting", onlyCategory);
+        when(configHandler.getRecipeBookConfig()).thenReturn(config);
+        Fixture fixture = new Fixture(plugin);
+        fixture.book.home(onlyCategory);
+        fixture.book.setPage(2);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.screen);
+
+            assertEquals(2, fixture.book.getPage());
+            verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
+            verify(fixture.handler, never()).close();
+        }
+    }
+
+    private static final class IndexedCategory extends Category {
+
+        private final ItemStack icon;
+
+        private IndexedCategory(RecipeContainer container, ItemStack icon) {
+            containers.add(container);
+            this.icon = icon;
+        }
+
+        @Override
+        public ItemStack createItemStack(CustomCrafting plugin) {
+            return icon;
+        }
+    }
+
+    private static BukkitScheduler immediateScheduler(CustomCrafting plugin) {
+        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(scheduler).runTask(eq(plugin), any(Runnable.class));
+        return scheduler;
+    }
+
     private static CustomCrafting mockPlugin() {
         UnsafeValues unsafeValues = mock(UnsafeValues.class);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
@@ -168,12 +351,22 @@ class ClusterRecipeBookTest {
         private final Player player = mock(Player.class);
         private final Inventory screen = mock(Inventory.class);
         private final GUIInventory<CCCache> gui = mock();
-        private final RecipeBookCache book = new RecipeBookCache(null);
+        private final RecipeBookCache book;
+        private final InventoryView view = mock(InventoryView.class);
         private final InventoryClickEvent click = mock(InventoryClickEvent.class);
 
         private Fixture() {
+            this(null);
+        }
+
+        private Fixture(CustomCrafting plugin) {
+            book = new RecipeBookCache(plugin);
             CCCache cache = mock(CCCache.class);
-            InventoryView view = mock(InventoryView.class);
+            InventoryAPI<CCCache> inventoryAPI = mock();
+            GuiCluster<CCCache> cluster = mock();
+            when(handler.getInvAPI()).thenReturn(inventoryAPI);
+            when(inventoryAPI.getGuiCluster(ClusterRecipeBook.KEY)).thenReturn(cluster);
+            when(handler.getHistory(cluster)).thenReturn(new ArrayList<>());
             when(handler.getCustomCache()).thenReturn(cache);
             when(handler.getPlayer()).thenReturn(player);
             when(cache.getRecipeBookCache()).thenReturn(book);

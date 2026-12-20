@@ -43,18 +43,17 @@ import java.io.IOException;
 class ButtonCategoryItem extends Button<CCCache> {
 
     private final CustomCrafting customCrafting;
-    private final RecipeBookConfig recipeBookConfig;
 
     ButtonCategoryItem(CustomCrafting customCrafting) {
         super(ClusterRecipeBook.ITEM_CATEGORY.getKey(), ButtonType.NORMAL);
         this.customCrafting = customCrafting;
-        this.recipeBookConfig = customCrafting.getConfigHandler().getRecipeBookConfig();
     }
 
     @Override
     public boolean execute(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> inventory, int slot, InventoryInteractEvent event) {
         if (event instanceof InventoryClickEvent clickEvent) {
             ButtonContainerRecipeBook.resetButtons(guiHandler);
+            RecipeBookConfig recipeBookConfig = customCrafting.getConfigHandler().getRecipeBookConfig();
             if (!recipeBookConfig.getSortedFilters().isEmpty()) {
                 RecipeBookCache bookCache = guiHandler.getCustomCache().getRecipeBookCache();
                 bookCache.getCategoryFilter().ifPresent(categoryFilter -> {

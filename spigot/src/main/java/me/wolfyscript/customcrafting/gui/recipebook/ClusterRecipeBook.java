@@ -123,6 +123,7 @@ public class ClusterRecipeBook extends CCCluster {
 
     static void closeBook(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen) {
         RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+        if (book.isReplacedScreen(screen)) return;
         boolean keepLastOpen = !book.hasEliteCraftingTable()
                 && plugin.getConfigHandler().getConfig().isRecipeBookKeepLastOpen();
         EliteCraftingCluster.finishBook(handler, screen);
@@ -161,9 +162,13 @@ public class ClusterRecipeBook extends CCCluster {
 
     /** @since 4.19.1.4-ELY */
     public static void openHome(CustomCrafting plugin, GuiHandler<CCCache> handler) {
-        RecipeBookConfig config = plugin.getConfigHandler().getRecipeBookConfig();
-        handler.getCustomCache().getRecipeBookCache().home(config.getSortedCategories().size() == 1 ? config.getCategory(0) : null);
+        handler.getCustomCache().getRecipeBookCache().home(homeCategory(plugin));
         openCurrent(handler);
+    }
+
+    private static Category homeCategory(CustomCrafting plugin) {
+        RecipeBookConfig config = plugin.getConfigHandler().getRecipeBookConfig();
+        return config.getSortedCategories().size() == 1 ? config.getCategory(0) : null;
     }
 
     /** @since 4.19.1.4-ELY */
@@ -185,6 +190,18 @@ public class ClusterRecipeBook extends CCCluster {
             if (plugin.getRecipeBookIndex().visible(handler.getPlayer(), recipes.get(startPage), book.getEliteCraftingTable())) {
                 book.openRecipe(recipes, startPage);
                 openCurrent(handler);
+            }
+        });
+    }
+
+    static void goBack(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen) {
+        afterClick(plugin, handler, screen, () -> {
+            RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+            if (book.back()) {
+                openCurrent(handler);
+            } else if (book.getSection() != RecipeBookCache.Section.MAIN
+                    && (book.getSection() != RecipeBookCache.Section.CATEGORY || book.getCategory() != homeCategory(plugin))) {
+                openHome(plugin, handler);
             }
         });
     }
@@ -246,10 +263,7 @@ public class ClusterRecipeBook extends CCCluster {
         btnB.action(BACK_TO_LIST.getKey()).state(s -> s.icon(BookControl.BACK.icon(customCrafting, new ItemStack(Material.BARRIER)))
                 .action((cache, handler, player, gui, i, event) -> {
                     if (event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
-                        afterClick(customCrafting, handler, gui.inventory(), () -> {
-                            if (cache.getRecipeBookCache().back()) openCurrent(handler);
-                            else leaveBook(handler, gui.inventory());
-                        });
+                        goBack(customCrafting, handler, gui.inventory());
                     }
                     return true;
                 })).register();

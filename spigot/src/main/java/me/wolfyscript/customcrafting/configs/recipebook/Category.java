@@ -82,6 +82,7 @@ public class Category extends CategorySettings {
         containers.addAll(updatedContainers.stream().distinct().toList());
         sort.sortRecipeContainers(containers);
         //Index filters for quick filtering on runtime.
+        indexedFilters.clear();
         filters.forEach(this::indexFilters);
     }
 
