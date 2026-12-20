@@ -124,6 +124,26 @@ recipe_book:
   reset: true
   # If closed and opened again, it'll open up the recipe and menu the player last left on.
   keep_last_open: true
+  features:
+    search: true
+    uses: true
+    favorites: true
+    history: true
+    missing-ingredients: true
+    autofill: true
+  search:
+    max-query-length: 64
+  limits:
+    # Only favorites visible to the player count towards this limit.
+    favorites: 90
+    history: 45
+  navigation:
+    max-depth: 32
+    inventory-clicks: true
+  autofill:
+    shift-click: true
+    protect-special-items: true
+    max-workbench-distance: 8
   # The title of the single recipe menu
   recipe_type_titles:
     crafting_shaped: "<translate:recipe.type.crafting.crafting_shaped>"

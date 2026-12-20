@@ -59,6 +59,7 @@ dependencies {
     testCompileOnly(libs.wolfyutils.spigot)
     testImplementation("org.mockito:mockito-core:${property("mockito_version")}")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.50.3.0")
 }
 
 tasks.test {

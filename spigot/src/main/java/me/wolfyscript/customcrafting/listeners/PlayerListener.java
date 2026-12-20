@@ -32,6 +32,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 
 public class PlayerListener implements Listener {
@@ -45,6 +46,7 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
+        customCrafting.getRecipeBookData().join(player.getUniqueId());
         if (customCrafting.getConfigHandler().getConfig().updateOldCustomItems()) {
             ItemStack[] contents = player.getInventory().getContents();
             if (contents.length > 0) {
@@ -56,6 +58,16 @@ public class PlayerListener implements Listener {
         if (player.hasPermission("customcrafting.update_check")) {
             customCrafting.getUpdateChecker().run(player);
         }
+    }
+
+    /**
+     * Evicts the player's cached recipe book data.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        customCrafting.getRecipeBookData().quit(event.getPlayer().getUniqueId());
     }
 
     @EventHandler

@@ -36,6 +36,7 @@ import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.data.patreon.Patreon;
 import me.wolfyscript.customcrafting.data.persistent.CauldronBlockData;
+import me.wolfyscript.customcrafting.data.recipebook.RecipeBookDataService;
 import me.wolfyscript.customcrafting.gui.cauldron.CauldronWorkstationCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.item_creator.ClusterItemCreator;
@@ -90,6 +91,7 @@ import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.time.Clock;
 
 @JsonIncludeProperties(/* Do not include properties because it is injected and there is no need to serialize this class! */)
 public class CustomCrafting extends JavaPlugin {
@@ -126,6 +128,7 @@ public class CustomCrafting extends JavaPlugin {
     //File Handlers to load, save or edit data
     private ConfigHandler configHandler;
     private DataHandler dataHandler;
+    private RecipeBookDataService recipeBookData;
     //Network
     private final UpdateChecker updateChecker;
     //Compatibility
@@ -292,6 +295,11 @@ public class CustomCrafting extends JavaPlugin {
         this.configHandler = new ConfigHandler(this);
         this.configHandler.load();
 
+        this.recipeBookData = new RecipeBookDataService(
+                getDataFolder().toPath().resolve("recipe-book.db"), getLogger(), Clock.systemUTC());
+        this.recipeBookData.initialize();
+        Bukkit.getOnlinePlayers().forEach(player -> this.recipeBookData.join(player.getUniqueId()));
+
         writeBanner();
         this.patreon.initialize();
         this.patreon.printPatreonCredits();
@@ -322,7 +330,19 @@ public class CustomCrafting extends JavaPlugin {
             configHandler.save();
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            if (recipeBookData != null) {
+                recipeBookData.close();
+            }
         }
+    }
+
+    /**
+     * @return the service that stores favorites and crafting history
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeBookDataService getRecipeBookData() {
+        return recipeBookData;
     }
 
     private void writeBanner() {
