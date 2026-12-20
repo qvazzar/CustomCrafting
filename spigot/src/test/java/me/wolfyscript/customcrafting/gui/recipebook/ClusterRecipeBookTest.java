@@ -283,6 +283,36 @@ class ClusterRecipeBookTest {
         }
     }
 
+    @Test
+    void missingOrBlankRecipeTypeTranslationFallsBackToTheCatalogTitle() {
+        LanguageAPI language = mock();
+        when(language.getComponent(eq("recipe.type.missing"), any(TagResolver.class))).thenReturn(Component.text(" "));
+        when(language.getComponent(eq("inventories.recipe_book.main_menu.gui_name"), any(TagResolver.class)))
+                .thenReturn(Component.text("Recipe Book"));
+
+        assertEquals(Component.text("Recipe Book"), MenuRecipeOverview.recipeTitle(language, MiniMessage.miniMessage(),
+                TagResolver.empty(), "<gold><translate:recipe.type.missing></gold>"));
+        assertEquals(Component.text("My crafting title"), MenuRecipeOverview.recipeTitle(language, MiniMessage.miniMessage(),
+                TagResolver.empty(), "My crafting title"));
+    }
+
+    @Test
+    void eliteCardKeepsItsSizeWhenTheTitleTemplateIsMissing() {
+        CustomCrafting plugin = mockPlugin();
+        WolfyUtilities api = mock();
+        LanguageAPI language = mock();
+        CacheEliteCraftingTable table = mock();
+        when(plugin.getApi()).thenReturn(api);
+        when(api.getLanguageAPI()).thenReturn(language);
+        when(table.getCurrentGridSize()).thenReturn((byte) 4);
+
+        Component title = ClusterRecipeBook.eliteDetailTitle(plugin, table, Component.text("Elite recipe"));
+
+        net.kyori.adventure.text.Component paperTitle = JSONComponentSerializer.json()
+                .deserialize(GsonComponentSerializer.gson().serialize(title));
+        assertEquals("Elite recipe (4×4)", PlainTextComponentSerializer.plainText().serialize(paperTitle));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {2, 3, 4, 5, 6})
     void eliteCatalogTitleIncludesTheActiveGridSize(int gridSize) {

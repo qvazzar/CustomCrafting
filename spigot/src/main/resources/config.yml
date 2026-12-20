@@ -176,8 +176,8 @@ recipe_book:
   recipe_type_titles:
     crafting_shaped: "<translate:recipe.type.crafting.crafting_shaped>"
     crafting_shapeless: "<translate:recipe.type.crafting.crafting_shapeless>"
-    elite_crafting_shaped: "<translate:recipe.type.crafting.elite_crafting_shaped>"
-    elite_crafting_shapeless: "<translate:recipe.type.crafting.crafting_shaped>"
+    elite_crafting_shaped: "<translate:recipe.type.elite_crafting.elite_crafting_shaped>"
+    elite_crafting_shapeless: "<translate:recipe.type.elite_crafting.elite_crafting_shapeless>"
     furnace: "<translate:recipe.type.cooking.furnace>"
     blast_furnace: "<translate:recipe.type.cooking.blast_furnace>"
     smoker: "<translate:recipe.type.cooking.smoker>"

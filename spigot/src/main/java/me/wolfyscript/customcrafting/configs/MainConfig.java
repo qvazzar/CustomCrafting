@@ -58,7 +58,20 @@ public class MainConfig extends YamlConfiguration {
     }
 
     public String getRecipeBookTypeName(RecipeType<?> recipeType) {
-        return getString("recipe_book.recipe_type_titles." + recipeType.getId());
+        String id = recipeType.getId();
+        return resolveRecipeBookTypeName(id, getString("recipe_book.recipe_type_titles." + id));
+    }
+
+    static String resolveRecipeBookTypeName(String id, String configured) {
+        String legacy = switch (id) {
+            case "elite_crafting_shaped" -> "<translate:recipe.type.crafting.elite_crafting_shaped>";
+            case "elite_crafting_shapeless" -> "<translate:recipe.type.crafting.crafting_shaped>";
+            default -> null;
+        };
+        if (legacy != null && (configured == null || configured.isBlank() || legacy.equals(configured.strip()))) {
+            return "<translate:recipe.type.elite_crafting." + id + ">";
+        }
+        return configured;
     }
 
     public boolean isGUIDrawBackground() {

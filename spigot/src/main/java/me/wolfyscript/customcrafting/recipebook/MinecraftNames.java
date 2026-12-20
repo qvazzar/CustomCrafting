@@ -68,6 +68,13 @@ public final class MinecraftNames {
         return translations.getOrDefault(material.name().toLowerCase(Locale.ROOT), "");
     }
 
+    String namesForKey(String translationKey) {
+        if (translationKey.startsWith("item.minecraft.") || translationKey.startsWith("block.minecraft.")) {
+            return translations.getOrDefault(translationKey.substring(translationKey.indexOf(".minecraft.") + ".minecraft.".length()), "");
+        }
+        return "";
+    }
+
     private Map<String, String> loadNames() {
         try (InputStream source = MinecraftNames.class.getResourceAsStream(RESOURCE)) {
             if (source != null) {

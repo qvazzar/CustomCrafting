@@ -37,6 +37,7 @@ import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.lib.net.kyori.adventure.platform.bukkit.BukkitComponentSerializer;
 import me.wolfyscript.lib.net.kyori.adventure.text.Component;
+import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.MiniMessage;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.Tag;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -44,6 +45,8 @@ import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.inventory.gui.button.Button;
 import me.wolfyscript.utilities.api.inventory.gui.button.CallbackButtonRender;
+import me.wolfyscript.utilities.api.language.Language;
+import me.wolfyscript.utilities.api.language.LanguageAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import me.wolfyscript.utilities.util.inventory.PlayerHeadUtils;
@@ -111,20 +114,37 @@ public class MenuRecipeOverview extends CCWindow {
     public Component onUpdateTitle(Player player, @Nullable GUIInventory<CCCache> inventory, GuiHandler<CCCache> guiHandler) {
         RecipeBookCache book = guiHandler.getCustomCache().getRecipeBookCache();
         List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
-        if (!recipes.isEmpty()) {
-            CustomRecipe<?> recipe = recipes.get(book.getVisibleDetailPage(recipes));
-            TagResolver papi = TagResolverUtil.papi(player);
-            TagResolver lang = TagResolver.resolver("translate", (args, context) -> {
-                String text = args.popOr("The <translate> tag requires exactly one argument! The path to the language entry!").value();
-                return Tag.selfClosingInserting(getChat().translated(text, papi));
-            });
-            String text = customCrafting.getConfigHandler().getConfig().getRecipeBookTypeName(recipe.getRecipeType());
-            TagResolver title = Placeholder.component("recipe_type_title", getChat().getMiniMessage().deserialize(text, papi, lang));
-            return wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.recipe_book.gui_name", title, papi);
+        CustomRecipe<?> recipe = recipes.isEmpty() ? null : recipes.get(book.getVisibleDetailPage(recipes));
+        String configured = recipe == null ? null
+                : customCrafting.getConfigHandler().getConfig().getRecipeBookTypeName(recipe.getRecipeType());
+        Component title = recipeTitle(wolfyUtilities.getLanguageAPI(), getChat().getMiniMessage(),
+                TagResolverUtil.papi(player), configured);
+        CacheEliteCraftingTable table = book.getEliteCraftingTable();
+        return table == null ? title : ClusterRecipeBook.eliteDetailTitle(customCrafting, table, title);
+    }
+
+    static Component recipeTitle(LanguageAPI language, MiniMessage miniMessage, TagResolver papi, @Nullable String configured) {
+        TagResolver lang = TagResolver.resolver("translate", (args, context) -> {
+            String key = args.popOr("The <translate> tag requires a language key.").value();
+            return Tag.selfClosingInserting(translatedTitle(language, key, papi));
+        });
+        Component type = configured == null ? Component.empty() : miniMessage.deserialize(configured, papi, lang);
+        if (ClusterRecipeBook.isBlankTitle(type)) {
+            type = translatedTitle(language, "recipe_book.category.main.name", papi);
         }
-        return wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.recipe_book.gui_name",
-                Placeholder.component("recipe_type_title", wolfyUtilities.getLanguageAPI().getComponent("recipe_book.category.main.name")),
-                TagResolverUtil.papi(player));
+        if (ClusterRecipeBook.isBlankTitle(type)) {
+            type = translatedTitle(language, "inventories.recipe_book.main_menu.gui_name", papi);
+        }
+        Component title = translatedTitle(language, "inventories.recipe_book.recipe_book.gui_name",
+                TagResolver.resolver(Placeholder.component("recipe_type_title", type), papi));
+        return ClusterRecipeBook.isBlankTitle(title) ? type : title;
+    }
+
+    private static Component translatedTitle(LanguageAPI language, String key, TagResolver resolver) {
+        Component text = language.getComponent(key, resolver);
+        if (!ClusterRecipeBook.isBlankTitle(text)) return text;
+        Language fallback = language.getFallbackLanguage();
+        return fallback == null ? Component.empty() : fallback.getNode(key).getComponent(resolver);
     }
 
     @Override

@@ -39,6 +39,7 @@ import me.wolfyscript.customcrafting.recipes.conditions.PermissionCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WeatherCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WorldTimeCondition;
 import me.wolfyscript.lib.net.kyori.adventure.text.Component;
+import me.wolfyscript.lib.net.kyori.adventure.text.TextComponent;
 import me.wolfyscript.lib.net.kyori.adventure.text.TranslatableComponent;
 import me.wolfyscript.lib.net.kyori.adventure.text.format.Style;
 import me.wolfyscript.lib.net.kyori.adventure.text.format.TextDecoration;
@@ -206,6 +207,18 @@ public class ClusterRecipeBook extends CCCluster {
     static Component eliteCatalogTitle(CustomCrafting plugin, CacheEliteCraftingTable table, TagResolver title) {
         return plugin.getApi().getLanguageAPI().getComponent("inventories.recipe_book.main_menu.elite_title", title,
                 Placeholder.unparsed("size", Byte.toString(table.getCurrentGridSize())));
+    }
+
+    static Component eliteDetailTitle(CustomCrafting plugin, CacheEliteCraftingTable table, Component title) {
+        Component formatted = eliteCatalogTitle(plugin, table, Placeholder.component("title", title));
+        if (!isBlankTitle(formatted)) return formatted;
+        byte size = table.getCurrentGridSize();
+        return title.append(Component.text(" (" + size + "×" + size + ")"));
+    }
+
+    static boolean isBlankTitle(Component title) {
+        return title == null || title instanceof TextComponent text && text.content().isBlank()
+                && text.children().stream().allMatch(ClusterRecipeBook::isBlankTitle);
     }
 
     /** @since 4.19.1.4-ELY */

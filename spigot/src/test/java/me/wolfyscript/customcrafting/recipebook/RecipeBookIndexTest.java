@@ -5,7 +5,10 @@ import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.handlers.ConfigHandler;
+import me.wolfyscript.customcrafting.recipes.CraftingRecipe;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.registry.CCRegistries;
+import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.items.Ingredient;
 import me.wolfyscript.utilities.util.NamespacedKey;
@@ -13,12 +16,15 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.UnsafeValues;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -33,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -73,6 +80,72 @@ class RecipeBookIndexTest {
         assertTrue(index.matchesResultName(vanillaOutput, player, "diamond"));
         assertTrue(index.matchesResultName(vanillaOutput, player, "алмаз"));
         assertFalse(index.matchesResultName(vanillaOutput, player, "minecraft:diamond"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void searchesRegisteredCustomRecipeForVanillaNetheriteNamesAndConfiguredAlias(boolean wrappedTranslation) {
+        CustomCrafting plugin;
+        UnsafeValues unsafe = mock();
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getUnsafe).thenReturn(unsafe);
+            plugin = mock();
+        }
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        ConfigurationSection aliases = mock();
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getConfigurationSection("recipe_book.synonyms")).thenReturn(aliases);
+        when(aliases.getKeys(false)).thenReturn(Set.of("NETHERITE_INGOT"));
+        when(aliases.getStringList("NETHERITE_INGOT")).thenReturn(List.of("Древний сплав"));
+        CCRegistries registries = mock();
+        RegistryRecipes registry = mock();
+        when(plugin.getRegistries()).thenReturn(registries);
+        when(registries.getRecipes()).thenReturn(registry);
+
+        ItemStack gold = stack(Material.GOLD_INGOT);
+        ItemStack scrap = stack(Material.NETHERITE_SCRAP);
+        Ingredient goldInput = ingredient(bukkitReference(gold));
+        Ingredient scrapInput = ingredient(bukkitReference(scrap));
+        ItemStack vanilla = stack(Material.NETHERITE_INGOT);
+        ItemMeta vanillaMeta = mock();
+        when(vanilla.getItemMeta()).thenReturn(vanillaMeta);
+        if (wrappedTranslation) {
+            when(vanillaMeta.displayName()).thenReturn(Component.text(" ").append(Component.empty()));
+            when(vanillaMeta.itemName()).thenReturn(Component.text().append(Component.translatable("item.minecraft.netherite_ingot"))
+                    .color(net.kyori.adventure.text.format.NamedTextColor.GOLD).build());
+            when(vanilla.translationKey()).thenReturn("item.minecraft.netherite_ingot");
+        }
+        ItemStack named = stack(Material.NETHERITE_INGOT);
+        ItemMeta namedMeta = mock();
+        when(named.getItemMeta()).thenReturn(namedMeta);
+        when(namedMeta.displayName()).thenReturn(Component.text("Звёздный сплав"));
+        CraftingRecipe<?, ?> plainRecipe = registeredRecipe(registry, "test:custom_netherite", vanilla, goldInput, scrapInput);
+        CraftingRecipe<?, ?> namedRecipe = registeredRecipe(registry, "test:custom_star_alloy", named, goldInput, scrapInput);
+        when(registry.getAvailable()).thenReturn(List.of(plainRecipe, namedRecipe));
+
+        RecipeBookIndex index = new RecipeBookIndex(plugin);
+        Player player = mock();
+        for (String query : List.of("Незеритовый слиток", "незерит", "Netherite Ingot", "древний сплав")) {
+            assertEquals(List.of(plainRecipe), index.search(player, new RecipeQuery(query, "", ""), null, null, null), query);
+        }
+        assertEquals(List.of(namedRecipe), index.search(player, new RecipeQuery("звёздный", "", ""), null, null, null));
+        for (String id : List.of("test:custom_netherite", "minecraft:netherite_ingot", "netherite_ingot")) {
+            assertEquals(List.of(), index.search(player, new RecipeQuery(id, "", ""), null, null, null), id);
+        }
+    }
+
+    private static CraftingRecipe<?, ?> registeredRecipe(RegistryRecipes registry, String key, ItemStack result, Ingredient... inputs) {
+        CraftingRecipe<?, ?> recipe = mock();
+        StackReference output = bukkitReference(result);
+        when(output.referencedStack()).thenReturn(result);
+        String[] parts = key.split(":");
+        NamespacedKey recipeKey = new NamespacedKey(parts[0], parts[1]);
+        when(recipe.getNamespacedKey()).thenReturn(recipeKey);
+        when(recipe.getIngredients()).thenReturn(List.of(inputs));
+        when(recipe.recipeBookStacks()).thenReturn(List.of(output));
+        when(recipe.checkCondition(eq("permission"), any(Conditions.Data.class))).thenReturn(true);
+        doReturn(recipe).when(registry).get(recipeKey);
+        return recipe;
     }
 
     @Test

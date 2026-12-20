@@ -30,6 +30,8 @@ import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.flattener.ComponentFlattener;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
@@ -192,14 +194,47 @@ public final class RecipeBookIndex {
         if (item == null || item.isEmpty()) return List.of();
         ItemMeta meta = item.getItemMeta();
         Component name = meta == null ? null : meta.displayName();
-        if (name == null && meta != null) name = meta.itemName();
-        if (name == null) return localizedNames(item.getType()).toList();
-        return List.of(RecipeQuery.normalize(PlainTextComponentSerializer.builder()
-                .flattener(ComponentFlattener.textOnly()).build().serialize(name)));
+        if (isEmptyName(name) && meta != null) name = meta.itemName();
+        if (isEmptyName(name)) {
+            return localizedNames(item.getType()).toList();
+        }
+        TranslatableComponent translated = soleTranslation(name);
+        if (translated != null) {
+            if (translated.key().equals(item.translationKey())) {
+                return localizedNames(item.getType()).toList();
+            }
+            List<String> knownNames = nameTerms(minecraftNames.namesForKey(translated.key())).toList();
+            if (!knownNames.isEmpty()) return knownNames;
+            String fallback = translated.fallback();
+            return fallback == null ? List.of() : nameTerms(fallback).toList();
+        }
+        return nameTerms(PlainTextComponentSerializer.builder()
+                .flattener(ComponentFlattener.textOnly()).build().serialize(name)).toList();
+    }
+
+    private static @Nullable TranslatableComponent soleTranslation(Component name) {
+        if (name instanceof TranslatableComponent translated && translated.arguments().isEmpty()
+                && translated.children().stream().allMatch(RecipeBookIndex::isEmptyName)) {
+            return translated;
+        }
+        if (name instanceof TextComponent text && text.content().isBlank()) {
+            List<Component> children = text.children().stream().filter(child -> !isEmptyName(child)).toList();
+            if (children.size() == 1) return soleTranslation(children.getFirst());
+        }
+        return null;
+    }
+
+    private static boolean isEmptyName(@Nullable Component name) {
+        return name == null || name instanceof TextComponent text && text.content().isBlank()
+                && text.children().stream().allMatch(RecipeBookIndex::isEmptyName);
     }
 
     private Stream<String> localizedNames(Material material) {
-        return Arrays.stream(minecraftNames.names(material).split("\t")).map(RecipeQuery::normalize);
+        return nameTerms(minecraftNames.terms(material));
+    }
+
+    private static Stream<String> nameTerms(String names) {
+        return Arrays.stream(names.split("\t")).map(RecipeQuery::normalize).filter(term -> !term.isEmpty());
     }
 
     private boolean matchesTerms(List<StackReference> choices, boolean anyPotion, Player player, String query) {
