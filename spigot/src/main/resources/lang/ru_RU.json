@@ -20,6 +20,9 @@
   },
   "recipe_book": {
     "ingredients": {
+      "all_available": "<green>Все ингредиенты в наличии.</green>",
+      "shortage": "<red>- <ingredient>: не хватает <amount> шт.</red>",
+      "unknown": "Неизвестный ингредиент",
       "available": "<green>Ингредиент есть</green>",
       "missing": "<red>Ингредиента не хватает</red>",
       "optional": "<gray>Необязательный ингредиент</gray>"
@@ -3350,10 +3353,7 @@
           "name": "<red><b>Очистить историю крафта</b></red>"
         },
         "availability": {
-          "name": "<gold><b>Ингредиенты</b></gold>",
-          "lore": [
-            "<gray>Доступно позиций <green><available></green>/<required></gray>"
-          ]
+          "name": "<gold><b>Ингредиенты</b></gold>"
         },
         "autofill": {
           "name": "<gold><b>Заполнить Elite-верстак</b></gold>",
@@ -3549,6 +3549,7 @@
       },
       "main_menu": {
         "gui_name": "<dark_grey><b>Книга рецептов</b></dark_grey>",
+        "elite_title": "<title> (<size>×<size>)",
         "items": {
           "elite_workbench": {
             "name": "<gold>Рецепты для элитного верстака</gold>"

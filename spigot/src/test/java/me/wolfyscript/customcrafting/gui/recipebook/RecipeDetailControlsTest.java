@@ -4,10 +4,16 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeDetailControlsTest {
+
+    @Test
+    void standardBackButtonIsInSlot45() {
+        assertEquals(45, RecipeDetailControls.STANDARD.back());
+    }
 
     @Test
     void eliteControls_fullSixBySixGrid_preserveIngredientsAndResult() {

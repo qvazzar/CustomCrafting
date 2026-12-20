@@ -10,6 +10,7 @@ import me.wolfyscript.customcrafting.configs.recipebook.CategoryFilter;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeContainer;
 import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
 import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
@@ -24,12 +25,21 @@ import me.wolfyscript.customcrafting.gui.elite_crafting.WorkbenchSession;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.CCRegistries;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
+import me.wolfyscript.lib.net.kyori.adventure.text.Component;
+import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.MiniMessage;
+import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import me.wolfyscript.lib.net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import me.wolfyscript.utilities.api.WolfyUtilities;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiWindow;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
+import me.wolfyscript.utilities.api.language.LanguageAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import net.kyori.adventure.text.serializer.json.JSONComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.UnsafeValues;
@@ -40,11 +50,13 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.permissions.Permission;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -61,6 +73,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
@@ -105,6 +118,133 @@ class ClusterRecipeBookTest {
 
         verify(handler).openWindow(ClusterRecipeBook.RECIPE_OVERVIEW);
         verify(book, times(2)).applyRecipeToButtons(handler, recipe);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void ingredientLookupSkipsTheListOnlyForOneAccessibleRecipe(int count) {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        RecipeBookIndex index = mock(RecipeBookIndex.class);
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        Fixture fixture = new Fixture(plugin);
+        CacheEliteCraftingTable table = mock();
+        fixture.book.setEliteCraftingTable(table);
+        CustomRecipe<?> original = personalRecipe("original");
+        CustomRecipe<?> alternative = personalRecipe("original_alternative");
+        CustomRecipe<?> ingredient = personalRecipe("ingredient");
+        fixture.book.openRecipe(List.of(alternative, original), 1);
+        ItemStack shown = mock();
+        ItemStack snapshot = mock();
+        when(shown.clone()).thenReturn(snapshot);
+        when(snapshot.clone()).thenReturn(snapshot);
+        when(index.lookup(fixture.player, snapshot, false, table)).thenReturn(
+                List.<CustomRecipe<?>>of(ingredient, alternative).subList(0, count));
+        Inventory ingredientScreen = mock();
+        doAnswer(call -> {
+            when(fixture.view.getTopInventory()).thenReturn(ingredientScreen);
+            return null;
+        }).when(fixture.handler).openWindow(any(NamespacedKey.class));
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            ClusterRecipeBook.openIngredient(plugin, fixture.handler, fixture.screen, shown);
+
+            if (count == 1) {
+                verify(fixture.handler).openWindow(ClusterRecipeBook.RECIPE_OVERVIEW);
+                assertEquals(Section.RECIPE, fixture.book.getSection());
+                assertEquals(List.of(ingredient), fixture.book.getSubFolderRecipes());
+            } else {
+                verify(fixture.handler).openWindow(ClusterRecipeBook.CATEGORY_OVERVIEW);
+                assertEquals(Section.OBTAINING, fixture.book.getSection());
+            }
+            ClusterRecipeBook.goBack(plugin, fixture.handler, ingredientScreen);
+            assertEquals(Section.RECIPE, fixture.book.getSection());
+            assertEquals(List.of(alternative, original), fixture.book.getSubFolderRecipes());
+            assertEquals(1, fixture.book.getSubFolderPage());
+            assertSame(table, fixture.book.getEliteCraftingTable());
+        }
+    }
+
+    @Test
+    void lowerInventoryLeftClickKeepsItsObtainingList() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        RecipeBookIndex index = mock();
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        ItemStack item = mock();
+        when(item.clone()).thenReturn(item);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            ClusterRecipeBook.openItem(plugin, fixture.handler, fixture.screen, item, false);
+
+            verify(index, never()).lookup(any(), any(), anyBoolean(), any());
+            verify(fixture.handler).openWindow(ClusterRecipeBook.CATEGORY_OVERVIEW);
+            assertEquals(Section.OBTAINING, fixture.book.getSection());
+        }
+    }
+
+    @Test
+    void ingredientSummaryRendersASeparateLoreLineForEachMissingItem() {
+        LanguageAPI language = mock();
+        ItemStack paper = mock();
+        ItemStack rendered = mock();
+        ItemMeta meta = mock();
+        ItemStack diamond = mock();
+        ItemStack ingot = mock();
+        when(paper.clone()).thenReturn(rendered);
+        when(rendered.getItemMeta()).thenReturn(meta);
+        when(language.getComponent("inventories.recipe_book.global_items.availability.name"))
+                .thenReturn(Component.text("Ingredients"));
+        when(language.getComponent("recipe_book.ingredients.all_available")).thenReturn(Component.text("All available"));
+        when(language.getComponent(eq("recipe_book.ingredients.shortage"), any(TagResolver.class), any(TagResolver.class)))
+                .thenAnswer(call -> MiniMessage.miniMessage().deserialize("- <ingredient>: need <amount> more",
+                        call.<TagResolver>getArgument(1), call.<TagResolver>getArgument(2)));
+        when(diamond.effectiveName()).thenReturn(net.kyori.adventure.text.Component.translatable("item.minecraft.diamond"));
+        when(ingot.effectiveName()).thenReturn(net.kyori.adventure.text.Component.text("Steel Ingot"));
+
+        ClusterRecipeBook.renderSummary(language, paper, List.of(
+                new IngredientAvailability.MissingIngredient(diamond, 3),
+                new IngredientAvailability.MissingIngredient(ingot, 2)));
+        ClusterRecipeBook.renderSummary(language, paper, List.of());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<net.kyori.adventure.text.Component>> lore = ArgumentCaptor.forClass(List.class);
+        verify(meta, times(2)).lore(lore.capture());
+        assertEquals(2, lore.getAllValues().getFirst().size());
+        assertEquals("- Steel Ingot: need 2 more", PlainTextComponentSerializer.plainText()
+                .serialize(lore.getAllValues().getFirst().getLast()));
+        assertEquals("All available", PlainTextComponentSerializer.plainText()
+                .serialize(lore.getAllValues().getLast().getFirst()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 4, 5, 6})
+    void eliteCatalogTitleIncludesTheActiveGridSize(int gridSize) {
+        CustomCrafting plugin = mockPlugin();
+        WolfyUtilities api = mock();
+        LanguageAPI language = mock();
+        CacheEliteCraftingTable table = mock();
+        when(plugin.getApi()).thenReturn(api);
+        when(api.getLanguageAPI()).thenReturn(language);
+        when(table.getCurrentGridSize()).thenReturn((byte) gridSize);
+        when(language.getComponent(eq("inventories.recipe_book.main_menu.elite_title"), any(TagResolver.class), any(TagResolver.class)))
+                .thenAnswer(call -> MiniMessage.miniMessage().deserialize("<title> (<size>×<size>)",
+                        call.<TagResolver>getArgument(1), call.<TagResolver>getArgument(2)));
+
+        Component title = ClusterRecipeBook.eliteCatalogTitle(plugin, table, Placeholder.component("title", Component.text("Recipe Book")));
+
+        net.kyori.adventure.text.Component paperTitle = JSONComponentSerializer.json()
+                .deserialize(GsonComponentSerializer.gson().serialize(title));
+        assertEquals("Recipe Book (" + gridSize + "×" + gridSize + ")", PlainTextComponentSerializer.plainText().serialize(paperTitle));
     }
 
     @Test

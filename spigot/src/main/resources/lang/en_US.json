@@ -21,6 +21,9 @@
   },
   "recipe_book": {
     "ingredients": {
+      "all_available": "<green>All ingredients are available.</green>",
+      "shortage": "<red>- <ingredient>: need <amount> more</red>",
+      "unknown": "Unknown ingredient",
       "available": "<green>Ingredient available</green>",
       "missing": "<red>Ingredient missing</red>",
       "optional": "<gray>Optional ingredient</gray>"
@@ -3357,10 +3360,7 @@
           "name": "<red><b>Clear crafting history</b></red>"
         },
         "availability": {
-          "name": "<gold><b>Ingredients</b></gold>",
-          "lore": [
-            "<gray>Available slots <green><available></green>/<required></gray>"
-          ]
+          "name": "<gold><b>Ingredients</b></gold>"
         },
         "autofill": {
           "name": "<gold><b>Autofill Elite workbench</b></gold>",
@@ -3555,6 +3555,7 @@
       },
       "main_menu": {
         "gui_name": "<dark_grey><b>Recipe Book</b></dark_grey>",
+        "elite_title": "<title> (<size>×<size>)",
         "items": {
           "elite_workbench": {
             "name": "<gold>Elite Crafting Table Recipes</gold>"

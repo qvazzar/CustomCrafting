@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -124,6 +125,61 @@ class IngredientAvailabilityTest {
         assertEquals(1, compact.matrix()[0].getAmount());
         assertNull(compact.matrix()[1]);
         assertEquals(IngredientAvailability.Status.OPTIONAL, availability.summarize(shapeless, new ItemStack[]{iron}).slots().get(0));
+    }
+
+    @Test
+    void shortagesSumRepeatedIngredientsAndRecalculateAfterPickingUpItems() {
+        CraftingRecipe<?, ?> recipe = mock();
+        ItemStack diamonds = stack("diamond", 2, 64, false);
+        ItemStack iron = stack("iron", 1, 64, false);
+        StackReference diamond = reference(mock(StackIdentifier.class), "diamond", 3);
+        StackReference ingot = reference(mock(StackIdentifier.class), "iron", 2);
+        when(diamond.referencedStack()).thenReturn(diamonds);
+        when(ingot.referencedStack()).thenReturn(iron);
+        Ingredient repeated = ingredient(diamond);
+        Ingredient other = ingredient(ingot);
+        when(recipe.getIngredients()).thenReturn(List.of(repeated, repeated, other));
+        IngredientAvailability availability = new IngredientAvailability(player, recipe, true);
+
+        assertEquals(List.of(new IngredientAvailability.MissingIngredient(diamonds, 4),
+                        new IngredientAvailability.MissingIngredient(iron, 1)),
+                availability.shortages(recipe, new ItemStack[]{diamonds, iron}));
+        assertEquals(List.of(),
+                availability.shortages(recipe, new ItemStack[]{diamonds, diamonds.asQuantity(4), iron.asQuantity(2)}));
+        assertEquals(2, diamonds.getAmount());
+        assertEquals(1, iron.getAmount());
+    }
+
+    @Test
+    void shortagesUseRemainingAlternativesAndSkipOptionalAndProtectedItems() {
+        CraftingRecipe<?, ?> recipe = mock();
+        ItemStack diamond = stack("diamond", 2, 64, false);
+        ItemStack emerald = stack("emerald", 3, 64, false);
+        ItemStack protectedEmerald = stack("emerald:named", 10, 64, true);
+        StackReference diamondChoice = reference(mock(), "diamond", 2);
+        StackReference emeraldChoice = reference(mock(), "emerald", 4);
+        when(diamondChoice.referencedStack()).thenReturn(diamond);
+        when(emeraldChoice.referencedStack()).thenReturn(emerald);
+        Ingredient choice = ingredient(diamondChoice);
+        when(choice.choices()).thenReturn(List.of(diamondChoice, emeraldChoice));
+        Ingredient optional = ingredient(diamondChoice);
+        when(optional.isAllowEmpty()).thenReturn(true);
+        Ingredient onlyDiamond = ingredient(diamondChoice);
+        when(recipe.getIngredients()).thenReturn(List.of(choice, onlyDiamond, optional));
+        IngredientAvailability availability = new IngredientAvailability(player, recipe, true);
+
+        assertEquals(List.of(new IngredientAvailability.MissingIngredient(emerald, 1)),
+                availability.shortages(recipe, new ItemStack[]{diamond, emerald, protectedEmerald}));
+    }
+
+    @Test
+    void ingredientButtonsExcludeTheResult() {
+        CraftingRecipe<?, ?> recipe = mock();
+        Ingredient diamond = ingredient(reference(mock(), "diamond", 1));
+        when(recipe.getIngredients()).thenReturn(List.of(diamond));
+
+        assertTrue(IngredientAvailability.isIngredientButton(recipe, 0));
+        assertFalse(IngredientAvailability.isIngredientButton(recipe, 1));
     }
 
     private static Ingredient ingredient(StackReference reference) {

@@ -77,6 +77,12 @@ public class MenuCategoryOverview extends CCWindow {
     @Override
     public Component onUpdateTitle(Player player, @Nullable GUIInventory<CCCache> inventory, GuiHandler<CCCache> handler) {
         RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+        CacheEliteCraftingTable table = book.getEliteCraftingTable();
+        if (table != null && book.getSection() == Section.CATEGORY
+                && customCrafting.getConfigHandler().getRecipeBookConfig().getSortedCategories().size() == 1) {
+            Component title = wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.main_menu.gui_name");
+            return ClusterRecipeBook.eliteCatalogTitle(customCrafting, table, Placeholder.component("title", title));
+        }
         String key = switch (book.getSection()) {
             case SEARCH -> "search_title";
             case FAVORITES -> "favorites_title";
@@ -92,8 +98,10 @@ public class MenuCategoryOverview extends CCWindow {
         if (title.contains("§")) {
             title = getChat().getMiniMessage().serialize(BukkitComponentSerializer.legacy().deserialize(title));
         }
-        return wolfyUtilities.getLanguageAPI().getComponent(TITLE + key, TagResolverUtil.papi(player),
+        Component categoryTitle = wolfyUtilities.getLanguageAPI().getComponent(TITLE + key, TagResolverUtil.papi(player),
                 Placeholder.parsed("category_name", wolfyUtilities.getLanguageAPI().replaceKeys(title)));
+        return table == null ? categoryTitle
+                : ClusterRecipeBook.eliteCatalogTitle(customCrafting, table, Placeholder.component("title", categoryTitle));
     }
 
     @Override

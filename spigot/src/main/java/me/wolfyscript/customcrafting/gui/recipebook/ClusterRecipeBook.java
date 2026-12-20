@@ -38,14 +38,19 @@ import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.conditions.PermissionCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WeatherCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WorldTimeCondition;
+import me.wolfyscript.lib.net.kyori.adventure.text.Component;
+import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import me.wolfyscript.lib.net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.inventory.gui.button.CallbackButtonRender;
+import me.wolfyscript.utilities.api.language.LanguageAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import me.wolfyscript.utilities.util.inventory.PlayerHeadUtils;
+import net.kyori.adventure.text.serializer.json.JSONComponentSerializer;
 import org.apache.commons.lang3.StringUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -55,7 +60,9 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class ClusterRecipeBook extends CCCluster {
@@ -193,14 +200,39 @@ public class ClusterRecipeBook extends CCCluster {
         return config.getSortedCategories().size() == 1 ? config.getCategory(0) : null;
     }
 
+    static Component eliteCatalogTitle(CustomCrafting plugin, CacheEliteCraftingTable table, TagResolver title) {
+        return plugin.getApi().getLanguageAPI().getComponent("inventories.recipe_book.main_menu.elite_title", title,
+                Placeholder.unparsed("size", Byte.toString(table.getCurrentGridSize())));
+    }
+
     /** @since 4.19.1.4-ELY */
     public static void openItem(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source,
                                 ItemStack stack, boolean uses) {
+        openItem(plugin, handler, source, stack, uses, false);
+    }
+
+    static void openIngredient(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source,
+                               ItemStack stack) {
+        openItem(plugin, handler, source, stack, false, true);
+    }
+
+    private static void openItem(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source,
+                                 ItemStack stack, boolean uses, boolean openSingleRecipe) {
         if (stack == null || stack.isEmpty()) return;
         ItemStack snapshot = stack.clone();
         afterClick(plugin, handler, source, () -> {
-            if (uses && !canUse(plugin, handler.getPlayer())) return;
-            handler.getCustomCache().getRecipeBookCache().openLookup(snapshot, uses);
+            Player player = handler.getPlayer();
+            if (uses && !canUse(plugin, player)) return;
+            RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+            if (!uses && openSingleRecipe) {
+                List<CustomRecipe<?>> matches = plugin.getRecipeBookIndex().lookup(player, snapshot, false, book.getEliteCraftingTable());
+                if (matches.size() == 1) {
+                    book.openRecipe(matches, 0);
+                    openCurrent(handler);
+                    return;
+                }
+            }
+            book.openLookup(snapshot, uses);
             openCurrent(handler);
         });
     }
@@ -286,8 +318,8 @@ public class ClusterRecipeBook extends CCCluster {
         }
     }
 
-    void ingredientControls(GuiUpdate<CCCache> update, IngredientAvailability.Summary summary) {
-        if (summary != null) update.setButton(layout.slot(BookControl.AVAILABILITY), AVAILABILITY);
+    void ingredientControls(GuiUpdate<CCCache> update, boolean showAvailability) {
+        if (showAvailability) update.setButton(layout.slot(BookControl.AVAILABILITY), AVAILABILITY);
         RecipeBookCache book = update.getGuiHandler().getCustomCache().getRecipeBookCache();
         if (book.hasEliteCraftingTable() && autofill.canUse(update.getPlayer())) {
             update.setButton(layout.slot(BookControl.AUTOFILL), AUTOFILL);
@@ -295,14 +327,14 @@ public class ClusterRecipeBook extends CCCluster {
     }
 
     private void registerIngredientControls(ButtonBuilder<CCCache> builder) {
+        ItemStack summaryIcon = BookControl.AVAILABILITY.icon(customCrafting, new ItemStack(Material.PAPER));
         builder.action(AVAILABILITY.getKey()).state(state -> state
-                .icon(BookControl.AVAILABILITY.icon(customCrafting, new ItemStack(Material.PAPER)))
+                .icon(summaryIcon)
                 .action((cache, handler, player, gui, slot, event) -> true)
                 .render((cache, handler, player, gui, item, slot) -> {
-                    IngredientAvailability.Summary summary = ((MenuRecipeOverview) gui.getWindow()).summary(handler);
-                    return CallbackButtonRender.UpdateResult.of(
-                            Placeholder.unparsed("available", Integer.toString(summary == null ? 0 : summary.available())),
-                            Placeholder.unparsed("required", Integer.toString(summary == null ? 0 : summary.required())));
+                    List<IngredientAvailability.MissingIngredient> missing = ((MenuRecipeOverview) gui.getWindow()).summary(handler);
+                    return missing == null ? CallbackButtonRender.UpdateResult.of()
+                            : CallbackButtonRender.UpdateResult.of(renderSummary(customCrafting.getApi().getLanguageAPI(), summaryIcon, missing));
                 })).register();
         builder.action(AUTOFILL.getKey()).state(state -> state
                 .icon(BookControl.AUTOFILL.icon(customCrafting, new ItemStack(Material.HOPPER)))
@@ -319,6 +351,32 @@ public class ClusterRecipeBook extends CCCluster {
                     }
                     return true;
                 })).register();
+    }
+
+    static ItemStack renderSummary(LanguageAPI language, ItemStack icon, List<IngredientAvailability.MissingIngredient> missing) {
+        ItemStack stack = icon.clone();
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) return stack;
+        meta.displayName(paperComponent(language.getComponent("inventories.recipe_book.global_items.availability.name")));
+        List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+        if (missing.isEmpty()) {
+            lore.add(paperComponent(language.getComponent("recipe_book.ingredients.all_available")));
+        } else {
+            for (IngredientAvailability.MissingIngredient ingredient : missing) {
+                Component name = ingredient.item() == null ? language.getComponent("recipe_book.ingredients.unknown")
+                        : GsonComponentSerializer.gson().deserialize(JSONComponentSerializer.json().serialize(ingredient.item().effectiveName()));
+                lore.add(paperComponent(language.getComponent("recipe_book.ingredients.shortage",
+                        Placeholder.component("ingredient", name),
+                        Placeholder.unparsed("amount", Integer.toString(ingredient.amount())))));
+            }
+        }
+        meta.lore(lore);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private static net.kyori.adventure.text.Component paperComponent(Component component) {
+        return JSONComponentSerializer.json().deserialize(GsonComponentSerializer.gson().serialize(component));
     }
 
     private final EliteAutofill autofill;

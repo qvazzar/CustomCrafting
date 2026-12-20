@@ -16,6 +16,7 @@ import me.wolfyscript.customcrafting.recipes.items.Ingredient;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +39,7 @@ public final class IngredientAvailability {
 
     private record Supply(ItemStack example, List<Integer> slots, int count) {}
 
-    private record Match(int supply, int units, int limit, boolean protectedItem) {
+    private record Match(int supply, int units, int limit, boolean protectedItem, @Nullable StackReference reference) {
         int maxCopies() {
             return limit / units;
         }
@@ -52,6 +53,9 @@ public final class IngredientAvailability {
 
     /** @since 4.19.1.4-ELY */
     public record Summary(Map<Integer, Status> slots, int available, int required) {}
+
+    /** @since 4.19.1.4-ELY */
+    public record MissingIngredient(@Nullable ItemStack item, int amount) {}
 
     /** @since 4.19.1.4-ELY */
     public record Transfer(ItemStack[] storage, ItemStack[] matrix, int copies, Failure failure) {
@@ -82,6 +86,75 @@ public final class IngredientAvailability {
             slots.put(required.get(i).button(), allocation.slots()[i] != null ? Status.AVAILABLE : Status.MISSING);
         }
         return new Summary(Map.copyOf(slots), allocation.count(), required.size());
+    }
+
+    /**
+     * Finds the additional items needed for one set, using each inventory unit at most once.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public List<MissingIngredient> shortages(CustomRecipe<?> recipe, ItemStack[] storage) {
+        List<Request> required = required(requests(recipe));
+        List<Supply> supplies = supplies(storage);
+        List<List<Match>> matches = matches(required, supplies, true);
+        AutofillPlanner.Allocation allocation = allocate(matches, supplies, 1, protect);
+        int[] remaining = supplies.stream().mapToInt(Supply::count).toArray();
+        for (AutofillPlanner.Option option : allocation.slots()) {
+            if (option != null) remaining[option.supply()] -= option.amount();
+        }
+
+        List<MissingIngredient> missing = new ArrayList<>();
+        for (int i = 0; i < required.size(); i++) {
+            if (allocation.slots()[i] != null) continue;
+            Request request = required.get(i);
+            StackReference choice = request.anyPotion() ? null : preferredChoice(request.ingredient().choices());
+            int shortage = request.anyPotion() ? 1 : choice != null ? choice.amount() : firstAmount(request.ingredient().choices());
+            Match partial = null;
+            for (Match match : matches.get(i)) {
+                if (protect && match.protectedItem() || remaining[match.supply()] <= 0) continue;
+                int needed = Math.max(0, match.units() - remaining[match.supply()]);
+                if (needed < shortage) {
+                    shortage = needed;
+                    partial = match;
+                }
+            }
+            if (partial != null) {
+                remaining[partial.supply()] -= partial.units() - shortage;
+                choice = partial.reference();
+            }
+            if (shortage > 0) {
+                ItemStack item = request.anyPotion() ? new ItemStack(Material.POTION)
+                        : choice == null ? null : choice.referencedStack();
+                mergeShortage(missing, present(item) ? item : null, shortage);
+            }
+        }
+        return List.copyOf(missing);
+    }
+
+    private StackReference preferredChoice(List<StackReference> choices) {
+        StackReference best = null;
+        for (StackReference choice : choices) {
+            if (choice.amount() > 0 && (best == null || choice.amount() < best.amount())
+                    && RecipeBookIndex.canViewItem(choice, player)) {
+                best = choice;
+            }
+        }
+        return best;
+    }
+
+    private static int firstAmount(List<StackReference> choices) {
+        return choices.stream().mapToInt(StackReference::amount).filter(amount -> amount > 0).findFirst().orElse(1);
+    }
+
+    private static void mergeShortage(List<MissingIngredient> missing, @Nullable ItemStack item, int amount) {
+        for (int i = 0; i < missing.size(); i++) {
+            MissingIngredient entry = missing.get(i);
+            if (item != null && entry.item() != null && item.isSimilar(entry.item())) {
+                missing.set(i, new MissingIngredient(entry.item(), entry.amount() + amount));
+                return;
+            }
+        }
+        missing.add(new MissingIngredient(item, amount));
     }
 
     /** @since 4.19.1.4-ELY */
@@ -138,15 +211,19 @@ public final class IngredientAvailability {
     }
 
     private List<List<Match>> matches(List<Request> required, List<Supply> supplies) {
+        return matches(required, supplies, false);
+    }
+
+    private List<List<Match>> matches(List<Request> required, List<Supply> supplies, boolean includePartial) {
         List<List<Match>> options = new ArrayList<>();
         for (Request request : required) {
             List<StackReference> choices = request.anyPotion() ? List.of() : request.ingredient().choices();
             List<Match> matches = new ArrayList<>();
             for (int supplyIndex = 0; supplyIndex < supplies.size(); supplyIndex++) {
                 Supply supply = supplies.get(supplyIndex);
-                int max = Math.min(supply.count(), supply.example().getMaxStackSize());
+                int max = includePartial ? supply.example().getMaxStackSize() : Math.min(supply.count(), supply.example().getMaxStackSize());
                 if (request.anyPotion()) {
-                    if (supply.example().getType() == Material.POTION) matches.add(new Match(supplyIndex, 1, max, false));
+                    if (supply.example().getType() == Material.POTION) matches.add(new Match(supplyIndex, 1, max, false, null));
                     continue;
                 }
                 int earlierAmount = Integer.MAX_VALUE;
@@ -155,7 +232,7 @@ public final class IngredientAvailability {
                     int limit = Math.min(max, earlierAmount - 1);
                     if (reference.amount() <= limit && RecipeBookIndex.canViewItem(reference, player)) {
                         boolean protectedItem = supply.example().hasItemMeta() && !explicitlyRequires(reference, supply.example());
-                        matches.add(new Match(supplyIndex, reference.amount(), limit, protectedItem));
+                        matches.add(new Match(supplyIndex, reference.amount(), limit, protectedItem, reference));
                     }
                     // The engine takes the first matching reference once its amount threshold is met.
                     earlierAmount = Math.min(earlierAmount, reference.amount());
@@ -244,6 +321,15 @@ public final class IngredientAvailability {
 
     private static boolean present(ItemStack stack) {
         return stack != null && !stack.isEmpty();
+    }
+
+    /**
+     * Checks whether a recipe book button represents an input for this recipe.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public static boolean isIngredientButton(CustomRecipe<?> recipe, int button) {
+        return requests(recipe).stream().anyMatch(request -> request.button() == button);
     }
 
     private static List<Request> required(List<Request> requests) {
