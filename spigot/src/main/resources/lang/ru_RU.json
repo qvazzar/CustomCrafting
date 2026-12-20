@@ -3517,7 +3517,7 @@
           "name": "<grey>\u27A6</grey> <yellow><b>Назад</b></yellow>",
           "lore": [
             "<green>ЛКМ</green> <grey>»</grey> <yellow>Назад</yellow>",
-            "<green>Колесо мыши</green> <grey>»</grey> <yellow>Закрыть книгу</yellow>"
+            "<green>ПКМ</green> <grey>»</grey> <yellow>Выйти из книги</yellow>"
           ]
         }
       },

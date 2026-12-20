@@ -3,6 +3,7 @@ package me.wolfyscript.customcrafting.gui.recipebook;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.configs.MainConfig;
 import me.wolfyscript.customcrafting.configs.recipebook.Category;
 import me.wolfyscript.customcrafting.configs.recipebook.CategoryFilter;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
@@ -17,6 +18,8 @@ import me.wolfyscript.customcrafting.data.recipebook.RecipeBookPlayerData;
 import me.wolfyscript.customcrafting.recipebook.RecipeQuery;
 import me.wolfyscript.customcrafting.recipebook.RecipeSearchDialog;
 import me.wolfyscript.customcrafting.handlers.ConfigHandler;
+import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
+import me.wolfyscript.customcrafting.gui.elite_crafting.WorkbenchSession;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.CCRegistries;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
@@ -27,6 +30,7 @@ import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.UnsafeValues;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -37,6 +41,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.permissions.Permission;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -275,7 +281,7 @@ class ClusterRecipeBookTest {
             assertEquals(Section.MAIN, fixture.book.getSection());
             ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.view.getTopInventory());
             verify(fixture.handler, times(1)).openWindow(ClusterRecipeBook.MAIN_MENU);
-            verify(fixture.handler, never()).close();
+            verify(fixture.handler).close();
         }
     }
 
@@ -300,7 +306,7 @@ class ClusterRecipeBookTest {
     }
 
     @Test
-    void backOnSingleCategoryHomeKeepsItsPage() {
+    void backOnSingleCategoryHomeClosesEvenOnAnotherPage() {
         CustomCrafting plugin = mockPlugin();
         ConfigHandler configHandler = mock(ConfigHandler.class);
         when(plugin.getConfigHandler()).thenReturn(configHandler);
@@ -317,9 +323,136 @@ class ClusterRecipeBookTest {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             ClusterRecipeBook.goBack(plugin, fixture.handler, fixture.screen);
 
-            assertEquals(2, fixture.book.getPage());
             verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
+            verify(fixture.handler).close();
+        }
+    }
+
+    @Test
+    void backFromHistoryReturnsToMainBeforeClosingTheBook() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        fixture.book.openPersonal(Section.HISTORY);
+        Inventory mainScreen = mock(Inventory.class);
+        doAnswer(call -> {
+            when(fixture.view.getTopInventory()).thenReturn(mainScreen);
+            return null;
+        }).when(fixture.handler).openWindow(ClusterRecipeBook.MAIN_MENU);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+
+            ClusterRecipeBook.backClick(plugin, fixture.handler, fixture.screen, ClickType.LEFT);
+            assertEquals(Section.MAIN, fixture.book.getSection());
+            verify(fixture.handler).openWindow(ClusterRecipeBook.MAIN_MENU);
             verify(fixture.handler, never()).close();
+
+            ClusterRecipeBook.backClick(plugin, fixture.handler, mainScreen, ClickType.LEFT);
+            verify(fixture.handler).close();
+        }
+    }
+
+    @Test
+    void rightClickBackLeavesTheOrdinaryBookFromARecipe() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        fixture.book.openRecipe(List.of(mock(CustomRecipe.class)), 0);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+
+            ClusterRecipeBook.backClick(plugin, fixture.handler, fixture.screen, ClickType.RIGHT);
+            verify(fixture.handler).close();
+            verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClickType.class, names = {"LEFT", "RIGHT"})
+    void backReturnsToTheActiveEliteGridWithoutFinishingTheSession(ClickType click) {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        Fixture fixture = new Fixture(plugin);
+        CacheEliteCraftingTable table = mock(CacheEliteCraftingTable.class);
+        WorkbenchSession session = mock(WorkbenchSession.class);
+        when(table.getSession()).thenReturn(session);
+        when(table.getCurrentGridSize()).thenReturn((byte) 4);
+        when(session.owns(fixture.screen)).thenReturn(true);
+        when(fixture.handler.getCustomCache().getEliteWorkbench()).thenReturn(table);
+        fixture.book.setEliteCraftingTable(table);
+        if (click == ClickType.RIGHT) {
+            fixture.book.openPersonal(Section.HISTORY);
+        }
+        NamespacedKey grid = new NamespacedKey(EliteCraftingCluster.KEY, "crafting_grid4");
+        doAnswer(call -> {
+            ClusterRecipeBook.closeBook(plugin, fixture.handler, fixture.screen);
+            return null;
+        }).when(fixture.handler).openWindow(grid);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+
+            ClusterRecipeBook.backClick(plugin, fixture.handler, fixture.screen, click);
+            verify(fixture.handler).openWindow(grid);
+            verify(fixture.handler, never()).close();
+            verify(table, never()).getContents();
+            verify(table, never()).setContents(any());
+            verify(fixture.player, never()).getInventory();
+            assertTrue(fixture.book.isReplacedScreen(fixture.screen));
+            assertSame(table, fixture.book.getEliteCraftingTable());
+            assertEquals(Section.MAIN, fixture.book.getSection());
+            assertFalse(fixture.book.back());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClickType.class, names = {"LEFT", "RIGHT"})
+    void staleBackClickDoesNotCloseOrOpenAnotherWindow(ClickType click) {
+        CustomCrafting plugin = mockPlugin();
+        Fixture fixture = new Fixture();
+        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            ClusterRecipeBook.backClick(plugin, fixture.handler, fixture.screen, click);
+            fixture.book.resetIndexedData();
+
+            ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTask(eq(plugin), action.capture());
+            action.getValue().run();
+            verify(fixture.handler, never()).close();
+            verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
+        }
+    }
+
+    @Test
+    void clearHistoryIconDefaultsToLavaBucketAndHonorsAnOverride() {
+        MainConfig config = mock(MainConfig.class);
+        String iconPath = "recipe_book.navigation.icons.clear_history";
+        Material override = mock(Material.class);
+        when(override.isItem()).thenReturn(true);
+        List<Material> constructed = new ArrayList<>();
+        try (MockedConstruction<ItemStack> stacks = mockConstruction(ItemStack.class,
+                (stack, context) -> constructed.add((Material) context.arguments().getFirst()));
+             MockedStatic<Material> materials = mockStatic(Material.class)) {
+            ItemStack fallback = new ItemStack(ClusterRecipeBook.CLEAR_HISTORY_ICON);
+            assertSame(fallback, BookControl.CLEAR_HISTORY.icon(config, fallback));
+
+            when(config.getString(iconPath)).thenReturn("CLOCK");
+            materials.when(() -> Material.matchMaterial("CLOCK")).thenReturn(override);
+            ItemStack configured = BookControl.CLEAR_HISTORY.icon(config, fallback);
+            assertSame(stacks.constructed().getLast(), configured);
+            assertEquals(List.of(Material.LAVA_BUCKET, override), constructed);
         }
     }
 

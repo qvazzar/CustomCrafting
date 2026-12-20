@@ -3523,7 +3523,7 @@
           "name": "<grey>\u27A6</grey> <yellow><b>Return</b></yellow>",
           "lore": [
             "<green>Left click</green> <grey>»</grey> <yellow>Back</yellow>",
-            "<green>Middle click</green> <grey>»</grey> <yellow>Close the book</yellow>"
+            "<green>Right click</green> <grey>»</grey> <yellow>Leave the recipe book</yellow>"
           ]
         }
       },

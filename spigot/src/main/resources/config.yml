@@ -160,7 +160,7 @@ recipe_book:
       search: COMPASS
       favorites: NETHER_STAR
       history: CLOCK
-      clear_history: BARRIER
+      clear_history: LAVA_BUCKET
       favorite_toggle: NETHER_STAR
   autofill:
     shift-click: true

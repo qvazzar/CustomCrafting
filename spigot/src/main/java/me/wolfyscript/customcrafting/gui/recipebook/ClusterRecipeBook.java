@@ -61,6 +61,7 @@ public class ClusterRecipeBook extends CCCluster {
     public static final String KEY = "recipe_book";
     static final int CARDS_PER_PAGE = 45;
     static final int INVENTORY_SIZE = 54;
+    static final Material CLEAR_HISTORY_ICON = Material.LAVA_BUCKET;
 
     public static final NamespacedKey MAIN_MENU = new NamespacedKey(KEY, "main_menu");
     public static final NamespacedKey RECIPE_OVERVIEW = new NamespacedKey(KEY, "recipe_book");
@@ -209,8 +210,18 @@ public class ClusterRecipeBook extends CCCluster {
             } else if (book.getSection() != RecipeBookCache.Section.MAIN
                     && (book.getSection() != RecipeBookCache.Section.CATEGORY || book.getCategory() != homeCategory(plugin))) {
                 openHome(plugin, handler);
+            } else {
+                leaveBook(handler, screen);
             }
         });
+    }
+
+    static void backClick(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen, ClickType click) {
+        if (click == ClickType.LEFT) {
+            goBack(plugin, handler, screen);
+        } else if (click == ClickType.RIGHT) {
+            afterClick(plugin, handler, screen, () -> leaveBook(handler, screen));
+        }
     }
 
     static void afterClick(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source, Runnable action) {
@@ -291,8 +302,8 @@ public class ClusterRecipeBook extends CCCluster {
         })).register();
         btnB.action(BACK_TO_LIST.getKey()).state(s -> s.icon(BookControl.BACK.icon(customCrafting, new ItemStack(Material.BARRIER)))
                 .action((cache, handler, player, gui, i, event) -> {
-                    if (event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
-                        goBack(customCrafting, handler, gui.inventory());
+                    if (event instanceof InventoryClickEvent click) {
+                        backClick(customCrafting, handler, gui.inventory(), click.getClick());
                     }
                     return true;
                 })).register();
@@ -337,7 +348,7 @@ public class ClusterRecipeBook extends CCCluster {
         registerPersonalLink(builder, FAVORITES, BookControl.FAVORITES, Material.NETHER_STAR, Section.FAVORITES);
         registerPersonalLink(builder, HISTORY, BookControl.HISTORY, Material.CLOCK, Section.HISTORY);
         builder.action(CLEAR_HISTORY.getKey()).state(state -> state
-                .icon(BookControl.CLEAR_HISTORY.icon(customCrafting, new ItemStack(Material.BARRIER)))
+                .icon(BookControl.CLEAR_HISTORY.icon(customCrafting, new ItemStack(CLEAR_HISTORY_ICON)))
                 .action((cache, handler, player, gui, slot, event) -> {
                     if (event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
                         afterClick(customCrafting, handler, gui.inventory(), () -> personal.confirmClearHistory(handler, player, gui.inventory()));

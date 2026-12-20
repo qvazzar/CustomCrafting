@@ -3458,7 +3458,7 @@
           "name": "<grey><b>返回",
           "lore": [
             "<green>左键</green> <grey>»</grey> <yellow>返回</yellow>",
-            "<green>中键</green> <grey>»</grey> <yellow>关闭配方书</yellow>"
+            "<green>右键</green> <grey>»</grey> <yellow>退出配方书</yellow>"
           ]
         }
       },

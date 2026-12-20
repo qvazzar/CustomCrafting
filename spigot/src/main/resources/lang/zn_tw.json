@@ -3332,7 +3332,7 @@
           "name": "<grey>\u27A6</grey> <yellow><b>返回</b></yellow>",
           "lore": [
             "<green>左鍵</green> <grey>»</grey> <yellow>返回</yellow>",
-            "<green>中鍵</green> <grey>»</grey> <yellow>關閉配方書</yellow>"
+            "<green>右鍵</green> <grey>»</grey> <yellow>退出配方書</yellow>"
           ]
         }
       },
