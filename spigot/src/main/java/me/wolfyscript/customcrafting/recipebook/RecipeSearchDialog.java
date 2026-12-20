@@ -39,16 +39,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
- * Opens a localized search form backed by a single-use response tied to the originating book screen.
+ * Opens localized recipe book dialogs with single-use responses tied to the originating screen.
  *
  * @since 4.19.1.4-ELY
  */
 public final class RecipeSearchDialog implements Listener {
 
     public static final String PERMISSION = "customcrafting.recipebook.search";
-    private static final String LANGUAGE = "recipe_book.search_dialog.";
+    private static final String LANGUAGE = "recipe_book.";
     private static final String RESULT = "result";
     private static final String INGREDIENTS = "ingredients";
     private static final String CATEGORY = "category";
@@ -69,17 +70,6 @@ public final class RecipeSearchDialog implements Listener {
             return;
         }
 
-        Inventory source = player.getOpenInventory().getTopInventory();
-        InventoryAPI<CCCache> inventoryAPI = plugin.getApi().getInventoryAPI(CCCache.class);
-        if (!inventoryAPI.hasGuiHandler(player)) {
-            return;
-        }
-        GuiHandler<CCCache> handler = inventoryAPI.getGuiHandler(player);
-        GuiWindow<CCCache> window = handler.getWindow();
-        if (!isBookScreen(source, handler) || window == null || !player.hasPermission(window.getPermission())) {
-            return;
-        }
-
         int maxLength = plugin.getConfigHandler().getConfig().getRecipeBookMaxQueryLength();
         List<DialogInput> inputs = new ArrayList<>();
         inputs.add(input(RESULT, maxLength));
@@ -88,14 +78,43 @@ public final class RecipeSearchDialog implements Listener {
             inputs.add(input(CATEGORY, maxLength));
         }
 
+        open(player, "search_dialog", inputs, this::canSearch, response -> {
+            int limit = plugin.getConfigHandler().getConfig().getRecipeBookMaxQueryLength();
+            submit.accept(new RecipeQuery(text(response, RESULT, limit), text(response, INGREDIENTS, limit),
+                    category == null ? text(response, CATEGORY, limit) : ""));
+        }, cancel);
+    }
+
+    /**
+     * Asks for confirmation before removing the player's history.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public void confirmClearHistory(Player player, Runnable confirm) {
+        open(player, "clear_history_dialog", List.of(), candidate ->
+                        plugin.getConfigHandler().getConfig().isRecipeBookHistoryEnabled()
+                                && candidate.hasPermission("customcrafting.recipebook.history"),
+                response -> confirm.run(), () -> {});
+    }
+
+    private void open(Player player, String dialogKey, List<DialogInput> inputs, Predicate<Player> allowed,
+                      Consumer<DialogResponseView> submit, Runnable cancel) {
+        if (!allowed.test(player)) return;
+        Inventory source = player.getOpenInventory().getTopInventory();
+        InventoryAPI<CCCache> inventoryAPI = plugin.getApi().getInventoryAPI(CCCache.class);
+        if (!inventoryAPI.hasGuiHandler(player)) return;
+        GuiHandler<CCCache> handler = inventoryAPI.getGuiHandler(player);
+        GuiWindow<CCCache> window = handler.getWindow();
+        if (!isBookScreen(source, handler) || window == null || !player.hasPermission(window.getPermission())) return;
+
         UUID playerId = player.getUniqueId();
         long revision = handler.getCustomCache().getRecipeBookCache().getNavigationRevision();
-        UUID token = sessions.open(playerId, new Session(handler, window, source, revision, category == null, submit, cancel));
+        UUID token = sessions.open(playerId, new Session(handler, window, source, revision, allowed, submit, cancel));
         try {
-            ActionButton confirm = action("submit", callback(this, playerId, token, true));
-            ActionButton dismiss = action("cancel", callback(this, playerId, token, false));
+            ActionButton confirm = action(dialogKey + ".submit", callback(this, playerId, token, true));
+            ActionButton dismiss = action(dialogKey + ".cancel", callback(this, playerId, token, false));
             Dialog dialog = Dialog.create(factory -> factory.empty()
-                    .base(DialogBase.builder(label("title"))
+                    .base(DialogBase.builder(label(dialogKey + ".title"))
                             .canCloseWithEscape(true)
                             .afterAction(DialogBase.DialogAfterAction.CLOSE)
                             .inputs(inputs)
@@ -188,7 +207,7 @@ public final class RecipeSearchDialog implements Listener {
 
     private void respond(Player player, UUID token, boolean submit, @Nullable DialogResponseView response) {
         Session session = sessions.consume(player.getUniqueId(), token);
-        if (session == null || !player.isOnline() || !canSearch(player)) {
+        if (session == null || !player.isOnline() || !session.allowed().test(player)) {
             return;
         }
 
@@ -201,9 +220,7 @@ public final class RecipeSearchDialog implements Listener {
         }
 
         if (submit) {
-            int limit = plugin.getConfigHandler().getConfig().getRecipeBookMaxQueryLength();
-            session.submit().accept(new RecipeQuery(text(response, RESULT, limit), text(response, INGREDIENTS, limit),
-                    session.categoryInput() ? text(response, CATEGORY, limit) : ""));
+            session.submit().accept(response);
         } else {
             session.cancel().run();
         }
@@ -222,7 +239,7 @@ public final class RecipeSearchDialog implements Listener {
     }
 
     private DialogInput input(String key, int maxLength) {
-        return textInput(key, label(key), maxLength);
+        return textInput(key, label("search_dialog." + key), maxLength);
     }
 
     static DialogInput textInput(String key, Component label, int maxLength) {
@@ -249,6 +266,6 @@ public final class RecipeSearchDialog implements Listener {
     }
 
     private record Session(GuiHandler<CCCache> handler, GuiWindow<CCCache> window, Inventory source, long revision,
-                           boolean categoryInput, Consumer<RecipeQuery> submit, Runnable cancel) {
+                           Predicate<Player> allowed, Consumer<DialogResponseView> submit, Runnable cancel) {
     }
 }

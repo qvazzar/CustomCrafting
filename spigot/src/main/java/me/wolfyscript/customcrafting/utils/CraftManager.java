@@ -146,6 +146,11 @@ public final class CraftManager {
             if (!event.isShiftClick()) recipeResult.removeCachedItem(player);
             consume.accept(count);
         }, count -> {
+            if (customCrafting.getConfigHandler().getConfig().isRecipeBookHistoryEnabled()
+                    && player.hasPermission("customcrafting.recipebook.history")) {
+                customCrafting.getRecipeBookData().recordCraft(player.getUniqueId(), recipe.getNamespacedKey().toString(),
+                        customCrafting.getConfigHandler().getConfig().getRecipeBookHistoryLimit());
+            }
             editStatistics(player, location, recipe);
             setPlayerCraftTime(player, recipe);
             recipeResult.executeExtensions(location == null ? player.getLocation() : location, location != null, player, count);

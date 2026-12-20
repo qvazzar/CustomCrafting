@@ -28,6 +28,7 @@ import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
 import me.wolfyscript.customcrafting.gui.CCCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.recipes.*;
@@ -67,6 +68,11 @@ public class ClusterRecipeBook extends CCCluster {
 
     static final NamespacedKey HOME = new NamespacedKey(KEY, "home");
     static final NamespacedKey SEARCH = new NamespacedKey(KEY, "search");
+    private static final NamespacedKey FAVORITES = new NamespacedKey(KEY, "favorites");
+    private static final NamespacedKey HISTORY = new NamespacedKey(KEY, "history");
+    private static final NamespacedKey CLEAR_HISTORY = new NamespacedKey(KEY, "clear_history");
+    private static final NamespacedKey ADD_FAVORITE = new NamespacedKey(KEY, "add_favorite");
+    private static final NamespacedKey REMOVE_FAVORITE = new NamespacedKey(KEY, "remove_favorite");
     static final NamespacedKey NO_RESULTS = new NamespacedKey(KEY, "no_results");
 
     public static final NamespacedKey BACK_TO_LIST = new NamespacedKey(KEY, "back_to_list");
@@ -94,6 +100,7 @@ public class ClusterRecipeBook extends CCCluster {
 
     public ClusterRecipeBook(InventoryAPI<CCCache> inventoryAPI, CustomCrafting customCrafting) {
         super(inventoryAPI, KEY, customCrafting);
+        this.personal = new PersonalRecipeBook(customCrafting);
     }
 
     static boolean interceptMiddleClick(CustomCrafting plugin, GuiHandler<CCCache> handler,
@@ -234,10 +241,32 @@ public class ClusterRecipeBook extends CCCluster {
         if (previous) update.setButton(layout.slot(BookControl.PREVIOUS), PREVIOUS_PAGE);
         if (next) update.setButton(layout.slot(BookControl.NEXT), NEXT_PAGE);
         if (filter) update.setButton(layout.slot(BookControl.FILTER), ITEM_CATEGORY);
-        if (canSearch(customCrafting, update.getPlayer())) update.setButton(layout.slot(BookControl.SEARCH), SEARCH);
+        Player player = update.getPlayer();
+        Section section = update.getGuiHandler().getCustomCache().getRecipeBookCache().getSection();
+        if (personal.canOpen(player, Section.FAVORITES)) update.setButton(layout.slot(BookControl.FAVORITES), FAVORITES);
+        if (personal.canOpen(player, Section.HISTORY)) {
+            update.setButton(layout.slot(BookControl.HISTORY), HISTORY);
+            if (section == Section.HISTORY) update.setButton(layout.slot(BookControl.CLEAR_HISTORY), CLEAR_HISTORY);
+        }
+        if (canSearch(customCrafting, player) && (!section.isPersonal() || personal.canOpen(player, section))) {
+            update.setButton(layout.slot(BookControl.SEARCH), SEARCH);
+        }
+    }
+
+    void favoriteControl(GuiUpdate<CCCache> update, CustomRecipe<?> recipe) {
+        Player player = update.getPlayer();
+        if (personal.canOpen(player, Section.FAVORITES)) {
+            update.setButton(layout.slot(BookControl.FAVORITE_TOGGLE),
+                    personal.isFavorite(player, recipe) ? REMOVE_FAVORITE : ADD_FAVORITE);
+        }
     }
 
     private final BookControl.Layout layout = new BookControl.Layout();
+    private final PersonalRecipeBook personal;
+
+    PersonalRecipeBook personal() {
+        return personal;
+    }
 
     @Override
     public void onInit() {
@@ -275,11 +304,12 @@ public class ClusterRecipeBook extends CCCluster {
         btnB.action(SEARCH.getKey()).state(s -> s.icon(BookControl.SEARCH.icon(customCrafting, new ItemStack(Material.COMPASS)))
                 .action((cache, handler, player, gui, i, event) -> {
                     afterClick(customCrafting, handler, gui.inventory(), () -> {
-                        if (!canSearch(customCrafting, player)) return;
                         RecipeBookCache book = cache.getRecipeBookCache();
+                        Section section = book.getSection();
+                        if (!canSearch(customCrafting, player) || (section.isPersonal() && !personal.canOpen(player, section))) return;
                         Category category = book.getCategory();
                         customCrafting.getRecipeSearchDialog().open(player, category, query -> {
-                            if (canSearch(customCrafting, player)) {
+                            if (canSearch(customCrafting, player) && (!section.isPersonal() || personal.canOpen(player, section))) {
                                 book.openSearch(query);
                                 openCurrent(handler);
                             }
@@ -289,6 +319,7 @@ public class ClusterRecipeBook extends CCCluster {
                     });
                     return true;
                 })).register();
+        registerPersonalControls(btnB);
         btnB.dummy(NO_RESULTS.getKey()).state(s -> s.icon(Material.PAPER)).register();
         btnB.toggle(PERMISSION.getKey()).enabledState(s -> s.subKey("enabled").icon(Material.GREEN_CONCRETE).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> true)).disabledState(s -> s.subKey("disabled").icon(Material.RED_CONCRETE).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> true)).register();
 
@@ -297,9 +328,52 @@ public class ClusterRecipeBook extends CCCluster {
             registerButton(new ButtonContainerIngredient(customCrafting, i));
         }
         for (int i = 0; i < 45; i++) {
-            registerButton(new ButtonContainerRecipeBook(customCrafting, i));
+            registerButton(new ButtonContainerRecipeBook(customCrafting, personal, i));
         }
         registerConditionDisplays(btnB);
+    }
+
+    private void registerPersonalControls(ButtonBuilder<CCCache> builder) {
+        registerPersonalLink(builder, FAVORITES, BookControl.FAVORITES, Material.NETHER_STAR, Section.FAVORITES);
+        registerPersonalLink(builder, HISTORY, BookControl.HISTORY, Material.CLOCK, Section.HISTORY);
+        builder.action(CLEAR_HISTORY.getKey()).state(state -> state
+                .icon(BookControl.CLEAR_HISTORY.icon(customCrafting, new ItemStack(Material.BARRIER)))
+                .action((cache, handler, player, gui, slot, event) -> {
+                    if (event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
+                        afterClick(customCrafting, handler, gui.inventory(), () -> personal.confirmClearHistory(handler, player, gui.inventory()));
+                    }
+                    return true;
+                })).register();
+        registerFavoriteToggle(builder, ADD_FAVORITE);
+        registerFavoriteToggle(builder, REMOVE_FAVORITE);
+    }
+
+    private void registerPersonalLink(ButtonBuilder<CCCache> builder, NamespacedKey key, BookControl control,
+                                      Material icon, Section target) {
+        builder.action(key.getKey()).state(state -> state.icon(control.icon(customCrafting, new ItemStack(icon)))
+                .action((cache, handler, player, gui, slot, event) -> {
+                    if (event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
+                        afterClick(customCrafting, handler, gui.inventory(), () -> personal.open(handler, player, target));
+                    }
+                    return true;
+                })).register();
+    }
+
+    private void registerFavoriteToggle(ButtonBuilder<CCCache> builder, NamespacedKey key) {
+        builder.action(key.getKey()).state(state -> state
+                .icon(BookControl.FAVORITE_TOGGLE.icon(customCrafting, new ItemStack(Material.NETHER_STAR)))
+                .action((cache, handler, player, gui, slot, event) -> {
+                    RecipeBookCache book = cache.getRecipeBookCache();
+                    CustomRecipe<?> recipe = book.getCurrentRecipe();
+                    if (recipe != null && event instanceof InventoryClickEvent click && click.getClick() == ClickType.LEFT) {
+                        afterClick(customCrafting, handler, gui.inventory(), () -> {
+                            if (book.getCurrentRecipe() == recipe) {
+                                personal.toggleFavorite(handler, player, gui.inventory(), recipe, false);
+                            }
+                        });
+                    }
+                    return true;
+                })).register();
     }
 
     private void registerRecipeIcons(ButtonBuilder<CCCache> btnB) {

@@ -146,13 +146,22 @@ recipe_book:
       back: 45
       home: 46
       previous: 47
+      favorites: 48
       filter: 49
+      history: 50
       next: 51
       search: 52
+      clear_history: 53
+      # Recipe card controls can use slots 6-8, outside the ingredient grid.
+      favorite_toggle: 8
     icons:
       back: BARRIER
       home: BOOK
       search: COMPASS
+      favorites: NETHER_STAR
+      history: CLOCK
+      clear_history: BARRIER
+      favorite_toggle: NETHER_STAR
   autofill:
     shift-click: true
     protect-special-items: true

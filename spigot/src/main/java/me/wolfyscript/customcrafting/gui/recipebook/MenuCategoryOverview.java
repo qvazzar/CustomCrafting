@@ -79,6 +79,8 @@ public class MenuCategoryOverview extends CCWindow {
         RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
         String key = switch (book.getSection()) {
             case SEARCH -> "search_title";
+            case FAVORITES -> "favorites_title";
+            case HISTORY -> "history_title";
             case USES -> "uses_title";
             case OBTAINING -> "obtaining_title";
             default -> "gui_name";
@@ -134,6 +136,7 @@ public class MenuCategoryOverview extends CCWindow {
                     .toList();
         }
         List<CustomRecipe<?>> matches = switch (book.getSection()) {
+            case FAVORITES, HISTORY -> cluster.personal().entries(book, player);
             case SEARCH -> ClusterRecipeBook.canSearch(customCrafting, player)
                     ? customCrafting.getRecipeBookIndex().search(player, book.getQuery(), category, book.getSearchFilter().orElse(null), table)
                     : List.of();

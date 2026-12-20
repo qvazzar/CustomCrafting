@@ -64,7 +64,12 @@ public class RecipeBookCache {
 
     /** @since 4.19.1.4-ELY */
     public enum Section {
-        MAIN, CATEGORY, SEARCH, OBTAINING, USES, RECIPE
+        MAIN, CATEGORY, SEARCH, OBTAINING, USES, FAVORITES, HISTORY, RECIPE;
+
+        /** @since 4.19.1.4-ELY */
+        public boolean isPersonal() {
+            return this == FAVORITES || this == HISTORY;
+        }
     }
 
     private record BookPage(Section section, Category category, CategoryFilter filter, int page,
@@ -198,7 +203,16 @@ public class RecipeBookCache {
     /** @since 4.19.1.4-ELY */
     public void openSearch(RecipeQuery search) {
         clearLegacyLookup();
-        navigate(new BookPage(Section.SEARCH, category, null, 0, search, null, null, null, 0));
+        Section target = section.isPersonal() ? section : Section.SEARCH;
+        navigate(new BookPage(target, category, null, 0, search, null, null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openPersonal(Section personal) {
+        if (!personal.isPersonal()) {
+            throw new IllegalArgumentException("Expected a personal recipe book section");
+        }
+        navigate(new BookPage(personal, null, null, 0, null, null, null, null, 0));
     }
 
     /** @since 4.19.1.4-ELY */

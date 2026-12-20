@@ -26,6 +26,7 @@ import com.wolfyscript.utilities.bukkit.gui.GUIInventoryHolder;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeContainer;
 import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
@@ -52,11 +53,13 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
 
     private static final String KEY = "recipe_book.container_";
     private final CustomCrafting plugin;
+    private final PersonalRecipeBook personal;
     private final Map<GuiHandler<CCCache>, Card> cards = new WeakHashMap<>();
 
-    ButtonContainerRecipeBook(CustomCrafting plugin, int slot) {
+    ButtonContainerRecipeBook(CustomCrafting plugin, PersonalRecipeBook personal, int slot) {
         super(key(slot), ButtonType.DUMMY);
         this.plugin = plugin;
+        this.personal = personal;
     }
 
     static String key(int slot) {
@@ -99,6 +102,8 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
         Card card = cards.get(handler);
         if (card == null || card.slot != slot || !inventory.inventory().equals(card.screen)
                 || !(event instanceof InventoryClickEvent click)) return true;
+        Section section = handler.getCustomCache().getRecipeBookCache().getSection();
+        if (section.isPersonal() && !personal.canOpen(player, section)) return true;
         List<CustomRecipe<?>> recipes = card.recipes.stream()
                 .filter(recipe -> plugin.getRecipeBookIndex().visible(player, recipe, PlayerUtil.getRecipeBookContext(handler)))
                 .toList();
@@ -109,6 +114,9 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
         if (clicked == null || clicked.isEmpty()) return true;
         if (click.getClick() == ClickType.LEFT) {
             ClusterRecipeBook.openDetail(plugin, handler, inventory.inventory(), recipes, selected);
+        } else if (click.getClick() == ClickType.SHIFT_RIGHT && section == Section.FAVORITES) {
+            ClusterRecipeBook.afterClick(plugin, handler, inventory.inventory(), () ->
+                    personal.toggleFavorite(handler, player, inventory.inventory(), displayed.recipe(), true));
         } else if (click.getClick() == ClickType.RIGHT && displayed.result() != null) {
             ClusterRecipeBook.openItem(plugin, handler, inventory.inventory(), displayed.result().stack(), true);
         }
@@ -155,7 +163,12 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
             Inventory inventory = player.getOpenInventory().getTopInventory();
             if (!inventory.equals(card.screen)) return false;
             if (!(inventory.getHolder() instanceof GUIInventoryHolder<?> holder) || holder.guiHandler() != handler) return true;
-            if (card.displays.size() > 1) {
+            Section section = handler.getCustomCache().getRecipeBookCache().getSection();
+            if (section.isPersonal() && !personal.canOpen(player, section)) {
+                inventory.setItem(card.slot, null);
+                return true;
+            }
+            if (card.displays.size() > 1 || section.isPersonal()) {
                 card.variant = (card.variant + 1) % card.displays.size();
                 Display display = card.displays.get(card.variant);
                 if (plugin.getRecipeBookIndex().visible(player, display.recipe(), PlayerUtil.getRecipeBookContext(handler))

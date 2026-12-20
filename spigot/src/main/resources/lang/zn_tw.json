@@ -19,6 +19,18 @@
     }
   },
   "recipe_book": {
+    "clear_history_dialog": {
+      "title": "要清除合成記錄嗎？",
+      "submit": "清除記錄",
+      "cancel": "取消"
+    },
+    "personal": {
+      "favorite_added": "<green>配方已加入收藏。</green>",
+      "favorite_removed": "<green>配方已從收藏移除。</green>",
+      "favorite_limit": "<yellow>收藏已滿。請先移除一個配方。</yellow>",
+      "history_cleared": "<green>合成記錄已清除。</green>",
+      "unavailable": "<red>配方書資料暫時無法使用。</red>"
+    },
     "search_dialog": {
       "title": "搜尋配方",
       "result": "產物名稱、材質或物品/配方 ID",
@@ -3136,6 +3148,24 @@
         "search": {
           "name": "<gold><b>搜尋配方</b></gold>"
         },
+        "favorites": {
+          "name": "<gold><b>收藏</b></gold>",
+          "lore": [
+            "<gray>按住 Shift 並按右鍵點擊配方即可移除收藏。</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>合成記錄</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>清除合成記錄</b></red>"
+        },
+        "add_favorite": {
+          "name": "<gold><b>加入收藏</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>移除收藏</b></gold>"
+        },
         "no_results": {
           "name": "<gray>沒有相符的配方</gray>"
         },
@@ -3360,6 +3390,8 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "收藏",
+        "history_title": "合成記錄",
         "search_title": "搜尋結果",
         "uses_title": "使用此物品的配方",
         "obtaining_title": "製作此物品的配方",

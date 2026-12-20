@@ -19,6 +19,18 @@
     }
   },
   "recipe_book": {
+    "clear_history_dialog": {
+      "title": "Очистить вашу историю крафта?",
+      "submit": "Очистить историю",
+      "cancel": "Отмена"
+    },
+    "personal": {
+      "favorite_added": "<green>Рецепт добавлен в избранное.</green>",
+      "favorite_removed": "<green>Рецепт удалён из избранного.</green>",
+      "favorite_limit": "<yellow>Избранное заполнено. Удалите один рецепт, чтобы добавить новый.</yellow>",
+      "history_cleared": "<green>История крафта очищена.</green>",
+      "unavailable": "<red>Данные книги рецептов сейчас недоступны.</red>"
+    },
     "search_dialog": {
       "title": "Поиск рецептов",
       "result": "Название, материал или ID предмета/рецепта",
@@ -3312,6 +3324,24 @@
         "search": {
           "name": "<gold><b>Поиск рецептов</b></gold>"
         },
+        "favorites": {
+          "name": "<gold><b>Избранное</b></gold>",
+          "lore": [
+            "<gray>Shift + ПКМ по рецепту удаляет его из избранного.</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>История крафта</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>Очистить историю крафта</b></red>"
+        },
+        "add_favorite": {
+          "name": "<gold><b>Добавить в избранное</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>Удалить из избранного</b></gold>"
+        },
         "no_results": {
           "name": "<gray>Подходящие рецепты не найдены</gray>"
         },
@@ -3545,6 +3575,8 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "Избранное",
+        "history_title": "История крафта",
         "search_title": "Результаты поиска",
         "uses_title": "Рецепты с этим предметом",
         "obtaining_title": "Рецепты получения предмета",

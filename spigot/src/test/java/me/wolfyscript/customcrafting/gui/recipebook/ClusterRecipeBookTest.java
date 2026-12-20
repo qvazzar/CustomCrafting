@@ -11,12 +11,18 @@ import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
+import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.data.recipebook.RecipeBookDataService;
+import me.wolfyscript.customcrafting.data.recipebook.RecipeBookPlayerData;
+import me.wolfyscript.customcrafting.recipebook.RecipeQuery;
+import me.wolfyscript.customcrafting.recipebook.RecipeSearchDialog;
 import me.wolfyscript.customcrafting.handlers.ConfigHandler;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.CCRegistries;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
+import me.wolfyscript.utilities.api.inventory.gui.GuiWindow;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
@@ -28,6 +34,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.permissions.Permission;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -37,6 +44,9 @@ import org.mockito.MockedStatic;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -151,7 +161,7 @@ class ClusterRecipeBookTest {
         when(fixture.player.hasPermission("recipebook.result")).thenReturn(true);
         when(fixture.click.getClick()).thenReturn(ClickType.LEFT);
         when(fixture.click.getCurrentItem()).thenReturn(inventoryItem);
-        ButtonContainerRecipeBook button = new ButtonContainerRecipeBook(plugin, 0);
+        ButtonContainerRecipeBook button = new ButtonContainerRecipeBook(plugin, new PersonalRecipeBook(plugin), 0);
         button.setRecipes(fixture.handler, List.of(recipe), fixture.player);
         button.render(fixture.handler, fixture.player, fixture.gui, fixture.screen, null, 0, false);
 
@@ -311,6 +321,137 @@ class ClusterRecipeBookTest {
             verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
             verify(fixture.handler, never()).close();
         }
+    }
+
+    @Test
+    void personalSearchUsesSavedOrderAndRestoresItsPageAfterDetail() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        RecipeBookIndex index = mock(RecipeBookIndex.class);
+        RecipeBookDataService data = mock(RecipeBookDataService.class);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        when(plugin.getRecipeBookData()).thenReturn(data);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        when(config.getConfig().isRecipeBookFavoritesEnabled()).thenReturn(true);
+        when(config.getConfig().isRecipeBookSearchEnabled()).thenReturn(true);
+        Fixture fixture = new Fixture(plugin);
+        Player player = fixture.player;
+        UUID playerId = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(player.hasPermission("customcrafting.recipebook.favorites")).thenReturn(true);
+        when(player.hasPermission("customcrafting.recipebook.search")).thenReturn(true);
+        CustomRecipe<?> first = personalRecipe("first");
+        CustomRecipe<?> second = personalRecipe("second");
+        CustomRecipe<?> other = personalRecipe("other");
+        when(data.snapshot(playerId)).thenReturn(Optional.of(new RecipeBookPlayerData(
+                List.of("test:second", "test:missing", "test:first"), List.of())));
+        CacheEliteCraftingTable elite = mock(CacheEliteCraftingTable.class);
+        RecipeBookCache book = fixture.book;
+        book.setEliteCraftingTable(elite);
+        book.openPersonal(Section.FAVORITES);
+        RecipeQuery query = new RecipeQuery("test", "", "");
+        book.openSearch(query);
+        when(index.search(player, query, null, null, elite)).thenReturn(List.of(first, other, second));
+        PersonalRecipeBook personal = new PersonalRecipeBook(plugin);
+        assertEquals(List.of(second, first), personal.entries(book, player));
+
+        book.setPage(1);
+        book.openRecipe(List.of(second), 0);
+        assertTrue(book.back());
+        assertEquals(Section.FAVORITES, book.getSection());
+        assertEquals(1, book.getPage());
+        assertSame(query, book.getQuery());
+        assertSame(elite, book.getEliteCraftingTable());
+
+        when(player.hasPermission("customcrafting.recipebook.favorites")).thenReturn(false);
+        assertTrue(personal.entries(book, player).isEmpty());
+    }
+
+    @Test
+    void favoriteLimitUsesAllVisibleKeysAndStaleWriteDoesNotReopenBook() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        RecipeBookIndex index = mock(RecipeBookIndex.class);
+        RecipeBookDataService data = mock(RecipeBookDataService.class);
+        CCRegistries registries = mock(CCRegistries.class);
+        RegistryRecipes recipes = mock(RegistryRecipes.class);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        when(plugin.getRecipeBookData()).thenReturn(data);
+        when(plugin.getRegistries()).thenReturn(registries);
+        when(registries.getRecipes()).thenReturn(recipes);
+        when(config.getConfig().isRecipeBookFavoritesEnabled()).thenReturn(true);
+        when(config.getConfig().getRecipeBookFavoritesLimit()).thenReturn(2);
+        Fixture fixture = new Fixture(plugin);
+        Player player = fixture.player;
+        UUID playerId = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(player.isOnline()).thenReturn(true);
+        when(player.hasPermission("customcrafting.recipebook.favorites")).thenReturn(true);
+        GuiWindow<CCCache> window = mock();
+        Permission bookPermission = new Permission("test.book");
+        when(window.getPermission()).thenReturn(bookPermission);
+        when(player.hasPermission(bookPermission)).thenReturn(true);
+        when(fixture.handler.getWindow()).thenReturn(window);
+        CustomRecipe<?> first = personalRecipe("first");
+        CustomRecipe<?> second = personalRecipe("second");
+        CustomRecipe<?> hidden = personalRecipe("hidden");
+        when(recipes.getAvailable()).thenReturn(List.of(first, second, hidden));
+        when(index.visible(player, first, null)).thenReturn(true);
+        when(index.visible(player, second, null)).thenReturn(true);
+        when(data.snapshot(playerId)).thenReturn(Optional.of(new RecipeBookPlayerData(List.of("test:first"), List.of())));
+        Set<String> visible = Set.of("test:first", "test:second");
+        CompletableFuture<RecipeBookDataService.FavoriteChange> pending = new CompletableFuture<>();
+        when(data.toggleFavorite(playerId, "test:second", visible, 2)).thenReturn(pending);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            PersonalRecipeBook personal = new PersonalRecipeBook(plugin);
+            personal.toggleFavorite(fixture.handler, player, fixture.screen, second, false);
+            verify(data).toggleFavorite(playerId, "test:second", visible, 2);
+            when(fixture.view.getTopInventory()).thenReturn(mock(Inventory.class));
+            pending.complete(RecipeBookDataService.FavoriteChange.ADDED);
+            verify(fixture.handler, never()).openWindow(any(NamespacedKey.class));
+        }
+    }
+
+    @Test
+    void historyIsOnlyClearedAfterDialogConfirmation() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        RecipeBookDataService data = mock(RecipeBookDataService.class);
+        RecipeSearchDialog dialog = mock(RecipeSearchDialog.class);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(plugin.getRecipeBookData()).thenReturn(data);
+        when(plugin.getRecipeSearchDialog()).thenReturn(dialog);
+        when(config.getConfig().isRecipeBookHistoryEnabled()).thenReturn(true);
+        Fixture fixture = new Fixture(plugin);
+        Player player = fixture.player;
+        UUID playerId = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(player.hasPermission("customcrafting.recipebook.history")).thenReturn(true);
+        when(data.snapshot(playerId)).thenReturn(Optional.of(new RecipeBookPlayerData(List.of(), List.of("test:first"))));
+        when(data.clearHistory(playerId)).thenReturn(new CompletableFuture<>());
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            PersonalRecipeBook personal = new PersonalRecipeBook(plugin);
+            personal.confirmClearHistory(fixture.handler, player, fixture.screen);
+            ArgumentCaptor<Runnable> confirmation = ArgumentCaptor.forClass(Runnable.class);
+            verify(dialog).confirmClearHistory(eq(player), confirmation.capture());
+            verify(data, never()).clearHistory(playerId);
+            confirmation.getValue().run();
+            verify(data).clearHistory(playerId);
+        }
+    }
+
+    private static CustomRecipe<?> personalRecipe(String key) {
+        CustomRecipe<?> recipe = mock(CustomRecipe.class);
+        when(recipe.getNamespacedKey()).thenReturn(new NamespacedKey("test", key));
+        return recipe;
     }
 
     private static final class IndexedCategory extends Category {

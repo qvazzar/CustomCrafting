@@ -20,6 +20,18 @@
     }
   },
   "recipe_book": {
+    "clear_history_dialog": {
+      "title": "Clear your crafting history?",
+      "submit": "Clear history",
+      "cancel": "Cancel"
+    },
+    "personal": {
+      "favorite_added": "<green>Recipe added to favorites.</green>",
+      "favorite_removed": "<green>Recipe removed from favorites.</green>",
+      "favorite_limit": "<yellow>Your favorites are full. Remove one to add another.</yellow>",
+      "history_cleared": "<green>Crafting history cleared.</green>",
+      "unavailable": "<red>Recipe book data is currently unavailable.</red>"
+    },
     "search_dialog": {
       "title": "Search recipes",
       "result": "Result name, material or item/recipe ID",
@@ -3319,6 +3331,24 @@
         "search": {
           "name": "<gold><b>Search recipes</b></gold>"
         },
+        "favorites": {
+          "name": "<gold><b>Favorites</b></gold>",
+          "lore": [
+            "<gray>Shift + right click a recipe to remove it.</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>Crafting history</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>Clear crafting history</b></red>"
+        },
+        "add_favorite": {
+          "name": "<gold><b>Add to favorites</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>Remove from favorites</b></gold>"
+        },
         "no_results": {
           "name": "<gray>No matching recipes</gray>"
         },
@@ -3551,6 +3581,8 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "Favorites",
+        "history_title": "Crafting history",
         "search_title": "Search results",
         "uses_title": "Recipes that use this item",
         "obtaining_title": "Recipes that produce this item",

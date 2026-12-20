@@ -44,6 +44,18 @@
     }
   },
   "recipe_book": {
+    "clear_history_dialog": {
+      "title": "Deinen Handwerksverlauf leeren?",
+      "submit": "Verlauf leeren",
+      "cancel": "Abbrechen"
+    },
+    "personal": {
+      "favorite_added": "<green>Rezept zu Favoriten hinzugefügt.</green>",
+      "favorite_removed": "<green>Rezept aus Favoriten entfernt.</green>",
+      "favorite_limit": "<yellow>Deine Favoriten sind voll. Entferne ein Rezept, um ein weiteres hinzuzufügen.</yellow>",
+      "history_cleared": "<green>Handwerksverlauf geleert.</green>",
+      "unavailable": "<red>Die Rezeptbuchdaten sind derzeit nicht verfügbar.</red>"
+    },
     "search_dialog": {
       "title": "Rezepte suchen",
       "result": "Name, Material oder Gegenstands-/Rezept-ID",
@@ -2662,6 +2674,8 @@
     "recipe_book": {
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "Favoriten",
+        "history_title": "Handwerksverlauf",
         "search_title": "Suchergebnisse",
         "uses_title": "Rezepte mit diesem Gegenstand",
         "obtaining_title": "Rezepte für diesen Gegenstand"
@@ -2672,6 +2686,24 @@
         },
         "search": {
           "name": "<gold><b>Rezepte suchen</b></gold>"
+        },
+        "favorites": {
+          "name": "<gold><b>Favoriten</b></gold>",
+          "lore": [
+            "<gray>Umschalt + Rechtsklick entfernt ein Rezept.</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>Handwerksverlauf</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>Handwerksverlauf leeren</b></red>"
+        },
+        "add_favorite": {
+          "name": "<gold><b>Zu Favoriten hinzufügen</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>Aus Favoriten entfernen</b></gold>"
         },
         "no_results": {
           "name": "<gray>Keine passenden Rezepte</gray>"

@@ -60,9 +60,11 @@ public class MenuRecipeOverview extends CCWindow {
     private static final String NEXT_RECIPE = "next_recipe";
     private static final String PREVIOUS_RECIPE = "previous_recipe";
     private final BukkitTask ingredientTask;
+    private final ClusterRecipeBook cluster;
 
     MenuRecipeOverview(ClusterRecipeBook cluster, CustomCrafting customCrafting) {
         super(cluster, ClusterRecipeBook.RECIPE_OVERVIEW.getKey(), 54, customCrafting);
+        this.cluster = cluster;
         this.ingredientTask = Bukkit.getScheduler().runTaskTimer(customCrafting, () -> {
             for (int i = 0; i < 37; i++) {
                 Button<CCCache> btn = cluster.getButton(ButtonContainerIngredient.key(i));
@@ -174,6 +176,7 @@ public class MenuRecipeOverview extends CCWindow {
             for (int slot = 36; slot < 45; slot++) event.setButton(slot, light);
         }
         recipe.renderMenu(this, event);
+        cluster.favoriteControl(event, recipe);
         RecipeDetailControls controls = recipe instanceof CustomRecipeCauldron ? RecipeDetailControls.CAULDRON
                 : RecipeType.Container.ELITE_CRAFTING.isInstance(recipe) ? RecipeDetailControls.ELITE : RecipeDetailControls.STANDARD;
         event.setButton(controls.back(), ClusterRecipeBook.BACK_TO_LIST);
