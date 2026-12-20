@@ -3,13 +3,19 @@ package me.wolfyscript.customcrafting.recipebook;
 import com.wolfyscript.utilities.bukkit.world.items.reference.BukkitStackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
+import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.handlers.ConfigHandler;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.items.Ingredient;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.UnsafeValues;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
@@ -26,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -33,6 +40,40 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RecipeBookIndexTest {
+
+    @Test
+    void resultSearchUsesVisibleCustomNameAndBothVanillaLocales() {
+        CustomCrafting plugin;
+        UnsafeValues unsafe = mock();
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getUnsafe).thenReturn(unsafe);
+            plugin = mock();
+        }
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        RecipeBookIndex index = new RecipeBookIndex(plugin);
+        Player player = mock();
+        ItemStack custom = stack(Material.DIAMOND);
+        ItemMeta meta = mock();
+        when(custom.getItemMeta()).thenReturn(meta);
+        when(meta.displayName()).thenReturn(Component.text("Steel Ingot"));
+        when(meta.itemName()).thenReturn(Component.text("Hidden Base Name"));
+        StackReference named = bukkitReference(custom);
+        when(named.referencedStack()).thenReturn(custom);
+        RecipeBookIndex.RecipeItems customOutput = new RecipeBookIndex.RecipeItems(List.of(), List.of(named), false, false);
+        assertTrue(index.matchesResultName(customOutput, player, "steel ingot"));
+        assertFalse(index.matchesResultName(customOutput, player, "hidden base"));
+        assertFalse(index.matchesResultName(customOutput, player, "diamond"));
+        assertFalse(index.matchesResultName(customOutput, player, "minecraft:diamond"));
+
+        ItemStack vanilla = stack(Material.DIAMOND);
+        StackReference plain = bukkitReference(vanilla);
+        when(plain.referencedStack()).thenReturn(vanilla);
+        RecipeBookIndex.RecipeItems vanillaOutput = new RecipeBookIndex.RecipeItems(List.of(), List.of(plain), false, false);
+        assertTrue(index.matchesResultName(vanillaOutput, player, "diamond"));
+        assertTrue(index.matchesResultName(vanillaOutput, player, "алмаз"));
+        assertFalse(index.matchesResultName(vanillaOutput, player, "minecraft:diamond"));
+    }
 
     @Test
     void hasRecipeAccess_hiddenDisabledOrPermissionRevoked_hidesRecipe() {

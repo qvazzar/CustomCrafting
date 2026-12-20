@@ -55,6 +55,9 @@ public final class IngredientAvailability {
     public record Summary(Map<Integer, Status> slots, int available, int required) {}
 
     /** @since 4.19.1.4-ELY */
+    public record IngredientCount(@Nullable ItemStack item, int required, int missing) {}
+
+    /** @since 4.19.1.4-ELY */
     public record MissingIngredient(@Nullable ItemStack item, int amount) {}
 
     /** @since 4.19.1.4-ELY */
@@ -94,6 +97,16 @@ public final class IngredientAvailability {
      * @since 4.19.1.4-ELY
      */
     public List<MissingIngredient> shortages(CustomRecipe<?> recipe, ItemStack[] storage) {
+        return ingredientCounts(recipe, storage).stream().filter(entry -> entry.missing() > 0)
+                .map(entry -> new MissingIngredient(entry.item(), entry.missing())).toList();
+    }
+
+    /**
+     * Counts the required and missing items for one set of recipe alternatives.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public List<IngredientCount> ingredientCounts(CustomRecipe<?> recipe, ItemStack[] storage) {
         List<Request> required = required(requests(recipe));
         List<Supply> supplies = supplies(storage);
         List<List<Match>> matches = matches(required, supplies, true);
@@ -103,12 +116,21 @@ public final class IngredientAvailability {
             if (option != null) remaining[option.supply()] -= option.amount();
         }
 
-        List<MissingIngredient> missing = new ArrayList<>();
+        List<IngredientCount> counts = new ArrayList<>();
         for (int i = 0; i < required.size(); i++) {
-            if (allocation.slots()[i] != null) continue;
             Request request = required.get(i);
+            AutofillPlanner.Option option = allocation.slots()[i];
+            if (option != null) {
+                Match match = matches.get(i).stream().filter(candidate -> candidate.supply() == option.supply()
+                        && candidate.units() == option.amount() && (!protect || !candidate.protectedItem()))
+                        .findFirst().orElseThrow();
+                ItemStack item = ingredientItem(request, match.reference());
+                mergeCount(counts, present(item) ? item : supplies.get(option.supply()).example(), option.amount(), 0);
+                continue;
+            }
             StackReference choice = request.anyPotion() ? null : preferredChoice(request.ingredient().choices());
             int shortage = request.anyPotion() ? 1 : choice != null ? choice.amount() : firstAmount(request.ingredient().choices());
+            int units = shortage;
             Match partial = null;
             for (Match match : matches.get(i)) {
                 if (protect && match.protectedItem() || remaining[match.supply()] <= 0) continue;
@@ -121,14 +143,17 @@ public final class IngredientAvailability {
             if (partial != null) {
                 remaining[partial.supply()] -= partial.units() - shortage;
                 choice = partial.reference();
+                units = partial.units();
             }
-            if (shortage > 0) {
-                ItemStack item = request.anyPotion() ? new ItemStack(Material.POTION)
-                        : choice == null ? null : choice.referencedStack();
-                mergeShortage(missing, present(item) ? item : null, shortage);
-            }
+            ItemStack item = ingredientItem(request, choice);
+            mergeCount(counts, present(item) ? item : null, units, shortage);
         }
-        return List.copyOf(missing);
+        return List.copyOf(counts);
+    }
+
+    private static ItemStack ingredientItem(Request request, @Nullable StackReference choice) {
+        if (request.anyPotion()) return new ItemStack(Material.POTION);
+        return choice == null ? null : choice.referencedStack();
     }
 
     private StackReference preferredChoice(List<StackReference> choices) {
@@ -146,15 +171,15 @@ public final class IngredientAvailability {
         return choices.stream().mapToInt(StackReference::amount).filter(amount -> amount > 0).findFirst().orElse(1);
     }
 
-    private static void mergeShortage(List<MissingIngredient> missing, @Nullable ItemStack item, int amount) {
-        for (int i = 0; i < missing.size(); i++) {
-            MissingIngredient entry = missing.get(i);
+    private static void mergeCount(List<IngredientCount> counts, @Nullable ItemStack item, int required, int missing) {
+        for (int i = 0; i < counts.size(); i++) {
+            IngredientCount entry = counts.get(i);
             if (item != null && entry.item() != null && item.isSimilar(entry.item())) {
-                missing.set(i, new MissingIngredient(entry.item(), entry.amount() + amount));
+                counts.set(i, new IngredientCount(entry.item(), entry.required() + required, entry.missing() + missing));
                 return;
             }
         }
-        missing.add(new MissingIngredient(item, amount));
+        counts.add(new IngredientCount(item, required, missing));
     }
 
     /** @since 4.19.1.4-ELY */

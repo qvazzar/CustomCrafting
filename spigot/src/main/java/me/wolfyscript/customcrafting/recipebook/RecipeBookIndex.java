@@ -29,6 +29,8 @@ import me.wolfyscript.customcrafting.recipes.items.Result;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.lib.com.fasterxml.jackson.databind.JsonNode;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.flattener.ComponentFlattener;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -68,6 +70,7 @@ public final class RecipeBookIndex {
     private final MinecraftNames minecraftNames;
     private final Map<NamespacedKey, RecipeItems> entries = new HashMap<>();
     private final Map<StackReference, List<String>> searchTerms = new IdentityHashMap<>();
+    private final Map<StackReference, List<String>> resultNames = new IdentityHashMap<>();
     private final ItemCandidates inputs = new ItemCandidates();
     private final ItemCandidates outputs = new ItemCandidates();
     private long revision = -1;
@@ -172,10 +175,31 @@ public final class RecipeBookIndex {
     private boolean matchesQuery(Player player, CustomRecipe<?> recipe, RecipeQuery query) {
         RecipeItems items = items(recipe);
         return query.matchesContent(
-                result -> RecipeQuery.normalize(recipe.getNamespacedKey().toString()).contains(result)
-                        || matchesTerms(items.outputs(), items.anyPotionOutput(), player, result),
+                result -> matchesResultName(items, player, result),
                 ingredient -> matchesTerms(items.inputs(), items.anyPotionInput(), player, ingredient)
         );
+    }
+
+    boolean matchesResultName(RecipeItems items, Player player, String query) {
+        return items.outputs().stream().filter(reference -> canViewItem(reference, player))
+                .anyMatch(reference -> resultNames.computeIfAbsent(reference, this::describeResultName).stream().anyMatch(name -> name.contains(query)))
+                || (items.anyPotionOutput() && POTION_BASES.stream()
+                .flatMap(this::localizedNames).anyMatch(name -> name.contains(query)));
+    }
+
+    private List<String> describeResultName(StackReference reference) {
+        ItemStack item = referencedStack(reference);
+        if (item == null || item.isEmpty()) return List.of();
+        ItemMeta meta = item.getItemMeta();
+        Component name = meta == null ? null : meta.displayName();
+        if (name == null && meta != null) name = meta.itemName();
+        if (name == null) return localizedNames(item.getType()).toList();
+        return List.of(RecipeQuery.normalize(PlainTextComponentSerializer.builder()
+                .flattener(ComponentFlattener.textOnly()).build().serialize(name)));
+    }
+
+    private Stream<String> localizedNames(Material material) {
+        return Arrays.stream(minecraftNames.names(material).split("\t")).map(RecipeQuery::normalize);
     }
 
     private boolean matchesTerms(List<StackReference> choices, boolean anyPotion, Player player, String query) {
@@ -191,13 +215,7 @@ public final class RecipeBookIndex {
     }
 
     private Stream<String> referencedStackTerms(StackReference reference) {
-        ItemStack item;
-        try {
-            item = reference.referencedStack();
-        } catch (RuntimeException | LinkageError ex) {
-            plugin.getLogger().log(Level.FINE, "Failed to get the stack for recipe book search", ex);
-            return Stream.empty();
-        }
+        ItemStack item = referencedStack(reference);
         if (item == null || item.getType().isAir()) {
             return Stream.empty();
         }
@@ -205,6 +223,15 @@ public final class RecipeBookIndex {
         Stream<String> names = meta == null ? Stream.empty() : Stream.of(meta.displayName(), meta.itemName())
                 .filter(Objects::nonNull).map(PlainTextComponentSerializer.plainText()::serialize);
         return Stream.concat(materialTerms(item.getType()), names);
+    }
+
+    private ItemStack referencedStack(StackReference reference) {
+        try {
+            return reference.referencedStack();
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(Level.FINE, "Failed to get the stack for recipe book search", ex);
+            return null;
+        }
     }
 
     private Stream<String> materialTerms(Material material) {
@@ -260,6 +287,7 @@ public final class RecipeBookIndex {
     private void clearIndex() {
         entries.clear();
         searchTerms.clear();
+        resultNames.clear();
         inputs.clear();
         outputs.clear();
         lookupIndexed = false;

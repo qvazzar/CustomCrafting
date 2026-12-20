@@ -20,8 +20,9 @@
   },
   "recipe_book": {
     "ingredients": {
-      "all_available": "<green>Все ингредиенты в наличии.</green>",
-      "shortage": "<red>- <ingredient>: не хватает <amount> шт.</red>",
+      "all_available": "<green>Все ингредиенты в наличии!</green>",
+      "available_count": "<green>- <ingredient> ×<amount> (✔)</green>",
+      "missing_count": "<red>- <ingredient> ×<amount> (-<missing>)</red>",
       "unknown": "Неизвестный ингредиент",
       "available": "<green>Ингредиент есть</green>",
       "missing": "<red>Ингредиента не хватает</red>",
@@ -49,7 +50,7 @@
     },
     "search_dialog": {
       "title": "Поиск рецептов",
-      "result": "Название, материал или ID предмета/рецепта",
+      "result": "Название предмета",
       "ingredients": "Ингредиенты (через запятую)",
       "category": "Категория",
       "submit": "Найти",

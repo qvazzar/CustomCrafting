@@ -21,8 +21,9 @@
   },
   "recipe_book": {
     "ingredients": {
-      "all_available": "<green>All ingredients are available.</green>",
-      "shortage": "<red>- <ingredient>: need <amount> more</red>",
+      "all_available": "<green>All ingredients are available!</green>",
+      "available_count": "<green>- <ingredient> ×<amount> (✔)</green>",
+      "missing_count": "<red>- <ingredient> ×<amount> (-<missing>)</red>",
       "unknown": "Unknown ingredient",
       "available": "<green>Ingredient available</green>",
       "missing": "<red>Ingredient missing</red>",
@@ -50,7 +51,7 @@
     },
     "search_dialog": {
       "title": "Search recipes",
-      "result": "Result name, material or item/recipe ID",
+      "result": "Item name",
       "ingredients": "Ingredients (comma-separated)",
       "category": "Category",
       "submit": "Search",

@@ -22,7 +22,9 @@ import me.wolfyscript.customcrafting.recipebook.RecipeSearchDialog;
 import me.wolfyscript.customcrafting.handlers.ConfigHandler;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.WorkbenchSession;
+import me.wolfyscript.customcrafting.recipes.AbstractRecipeShaped;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.recipes.items.Ingredient;
 import me.wolfyscript.customcrafting.registry.CCRegistries;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.lib.net.kyori.adventure.text.Component;
@@ -193,7 +195,7 @@ class ClusterRecipeBookTest {
     }
 
     @Test
-    void ingredientSummaryRendersASeparateLoreLineForEachMissingItem() {
+    void ingredientSummarySeparatesRowsAndStripsFormattingFromItemNames() {
         LanguageAPI language = mock();
         ItemStack paper = mock();
         ItemStack rendered = mock();
@@ -205,25 +207,80 @@ class ClusterRecipeBookTest {
         when(language.getComponent("inventories.recipe_book.global_items.availability.name"))
                 .thenReturn(Component.text("Ingredients"));
         when(language.getComponent("recipe_book.ingredients.all_available")).thenReturn(Component.text("All available"));
-        when(language.getComponent(eq("recipe_book.ingredients.shortage"), any(TagResolver.class), any(TagResolver.class)))
-                .thenAnswer(call -> MiniMessage.miniMessage().deserialize("- <ingredient>: need <amount> more",
+        when(language.getComponent(eq("recipe_book.ingredients.missing_count"), any(TagResolver.class), any(TagResolver.class), any(TagResolver.class)))
+                .thenAnswer(call -> MiniMessage.miniMessage().deserialize("<red>- <ingredient> ×<amount> (-<missing>)</red>",
+                        call.<TagResolver>getArgument(1), call.<TagResolver>getArgument(2), call.<TagResolver>getArgument(3)));
+        when(language.getComponent(eq("recipe_book.ingredients.available_count"), any(TagResolver.class), any(TagResolver.class), any(TagResolver.class)))
+                .thenAnswer(call -> MiniMessage.miniMessage().deserialize("<green>- <ingredient> ×<amount> (✔)</green>",
                         call.<TagResolver>getArgument(1), call.<TagResolver>getArgument(2)));
         when(diamond.effectiveName()).thenReturn(net.kyori.adventure.text.Component.translatable("item.minecraft.diamond"));
-        when(ingot.effectiveName()).thenReturn(net.kyori.adventure.text.Component.text("Steel Ingot"));
+        when(ingot.effectiveName()).thenReturn(net.kyori.adventure.text.Component.text("Steel")
+                .color(net.kyori.adventure.text.format.NamedTextColor.BLUE)
+                .append(net.kyori.adventure.text.Component.text(" Ingot", net.kyori.adventure.text.format.NamedTextColor.GOLD)));
 
         ClusterRecipeBook.renderSummary(language, paper, List.of(
-                new IngredientAvailability.MissingIngredient(diamond, 3),
-                new IngredientAvailability.MissingIngredient(ingot, 2)));
-        ClusterRecipeBook.renderSummary(language, paper, List.of());
+                new IngredientAvailability.IngredientCount(diamond, 3, 0),
+                new IngredientAvailability.IngredientCount(ingot, 2, 1)));
+        ClusterRecipeBook.renderSummary(language, paper, List.of(new IngredientAvailability.IngredientCount(ingot, 2, 0)));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<net.kyori.adventure.text.Component>> lore = ArgumentCaptor.forClass(List.class);
         verify(meta, times(2)).lore(lore.capture());
-        assertEquals(2, lore.getAllValues().getFirst().size());
-        assertEquals("- Steel Ingot: need 2 more", PlainTextComponentSerializer.plainText()
-                .serialize(lore.getAllValues().getFirst().getLast()));
+        List<net.kyori.adventure.text.Component> partial = lore.getAllValues().getFirst();
+        assertEquals(2, partial.size());
+        assertTrue(JSONComponentSerializer.json().serialize(partial.getFirst()).contains("item.minecraft.diamond"));
+        assertEquals("- Steel Ingot ×2 (-1)", PlainTextComponentSerializer.plainText().serialize(partial.getLast()));
+        String serialized = JSONComponentSerializer.json().serialize(partial.getLast());
+        assertTrue(serialized.contains("\"color\":\"red\""));
+        assertTrue(serialized.contains("\"italic\":false"));
+        assertFalse(serialized.contains("\"blue\""));
+        assertFalse(serialized.contains("\"gold\""));
         assertEquals("All available", PlainTextComponentSerializer.plainText()
-                .serialize(lore.getAllValues().getLast().getFirst()));
+                .serialize(lore.getAllValues().getLast().getLast()));
+    }
+
+    @Test
+    void assignedIngredientAtCenteredButtonOpensTheOnlyRecipeKey() {
+        CustomCrafting plugin = mockPlugin();
+        ConfigHandler config = mock(ConfigHandler.class, RETURNS_DEEP_STUBS);
+        when(plugin.getConfigHandler()).thenReturn(config);
+        when(config.getConfig().getRecipeBookNavigationMaxDepth()).thenReturn(32);
+        RecipeBookIndex index = mock();
+        when(plugin.getRecipeBookIndex()).thenReturn(index);
+        Fixture fixture = new Fixture(plugin);
+        AbstractRecipeShaped<?, ?> original = mock();
+        Ingredient input = mock();
+        StackReference reference = mock();
+        StackIdentifier identifier = mock();
+        ItemStack shown = mock();
+        when(original.getIngredients()).thenReturn(List.of(input));
+        when(input.choices()).thenReturn(List.of(reference));
+        when(reference.identifier()).thenReturn(Optional.of(identifier));
+        when(identifier.permission()).thenReturn(Optional.empty());
+        when(reference.referencedStack()).thenReturn(shown);
+        when(shown.clone()).thenReturn(shown);
+        GuiWindow<CCCache> window = mock();
+        when(fixture.gui.getWindow()).thenReturn(window);
+        when(window.getNamespacedKey()).thenReturn(ClusterRecipeBook.RECIPE_OVERVIEW);
+        when(index.visible(fixture.player, original, null)).thenReturn(true);
+        when(fixture.click.getClick()).thenReturn(ClickType.LEFT);
+        CustomRecipe<?> target = personalRecipe("source");
+        fixture.book.openRecipe(List.of(original), 0);
+        fixture.book.prepareVisibleRecipe(fixture.handler, original);
+        when(index.lookup(fixture.player, shown, false, null)).thenReturn(List.of(target, target));
+        // A 1×1 pattern is centered at button 4 in a 3×3 recipe view.
+        ButtonContainerIngredient button = new ButtonContainerIngredient(plugin, 4);
+        button.setVariants(fixture.handler, input);
+        button.render(fixture.handler, fixture.player, fixture.gui, fixture.screen, null, 14, false);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = immediateScheduler(plugin);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            button.execute(fixture.handler, fixture.player, fixture.gui, 14, fixture.click);
+
+            assertEquals(Section.RECIPE, fixture.book.getSection());
+            assertEquals(List.of(target), fixture.book.getSubFolderRecipes());
+        }
     }
 
     @ParameterizedTest

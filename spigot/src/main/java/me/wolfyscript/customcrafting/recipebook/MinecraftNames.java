@@ -55,9 +55,17 @@ public final class MinecraftNames {
      * @return the localized names and aliases of the material, separated by tabs
      */
     public String terms(Material material) {
-        String names = translations.getOrDefault(material.name().toLowerCase(Locale.ROOT), "");
+        String names = names(material);
         String aliases = synonyms.getOrDefault(material, "");
         return names.isEmpty() || aliases.isEmpty() ? names + aliases : names + '\t' + aliases;
+    }
+
+    /**
+     * @return the Russian and English display names of the material, separated by tabs
+     * @since 4.19.1.4-ELY
+     */
+    public String names(Material material) {
+        return translations.getOrDefault(material.name().toLowerCase(Locale.ROOT), "");
     }
 
     private Map<String, String> loadNames() {

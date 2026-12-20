@@ -141,6 +141,9 @@ class IngredientAvailabilityTest {
         when(recipe.getIngredients()).thenReturn(List.of(repeated, repeated, other));
         IngredientAvailability availability = new IngredientAvailability(player, recipe, true);
 
+        assertEquals(List.of(new IngredientAvailability.IngredientCount(diamonds, 6, 1),
+                        new IngredientAvailability.IngredientCount(iron, 2, 0)),
+                availability.ingredientCounts(recipe, new ItemStack[]{diamonds.asQuantity(5), iron.asQuantity(2)}));
         assertEquals(List.of(new IngredientAvailability.MissingIngredient(diamonds, 4),
                         new IngredientAvailability.MissingIngredient(iron, 1)),
                 availability.shortages(recipe, new ItemStack[]{diamonds, iron}));

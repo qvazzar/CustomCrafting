@@ -39,6 +39,9 @@ import me.wolfyscript.customcrafting.recipes.conditions.PermissionCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WeatherCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WorldTimeCondition;
 import me.wolfyscript.lib.net.kyori.adventure.text.Component;
+import me.wolfyscript.lib.net.kyori.adventure.text.TranslatableComponent;
+import me.wolfyscript.lib.net.kyori.adventure.text.format.Style;
+import me.wolfyscript.lib.net.kyori.adventure.text.format.TextDecoration;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import me.wolfyscript.lib.net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -226,8 +229,9 @@ public class ClusterRecipeBook extends CCCluster {
             RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
             if (!uses && openSingleRecipe) {
                 List<CustomRecipe<?>> matches = plugin.getRecipeBookIndex().lookup(player, snapshot, false, book.getEliteCraftingTable());
-                if (matches.size() == 1) {
-                    book.openRecipe(matches, 0);
+                if (!matches.isEmpty() && matches.stream().allMatch(recipe ->
+                        matches.getFirst().getNamespacedKey().equals(recipe.getNamespacedKey()))) {
+                    book.openRecipe(List.of(matches.getFirst()), 0);
                     openCurrent(handler);
                     return;
                 }
@@ -332,9 +336,9 @@ public class ClusterRecipeBook extends CCCluster {
                 .icon(summaryIcon)
                 .action((cache, handler, player, gui, slot, event) -> true)
                 .render((cache, handler, player, gui, item, slot) -> {
-                    List<IngredientAvailability.MissingIngredient> missing = ((MenuRecipeOverview) gui.getWindow()).summary(handler);
-                    return missing == null ? CallbackButtonRender.UpdateResult.of()
-                            : CallbackButtonRender.UpdateResult.of(renderSummary(customCrafting.getApi().getLanguageAPI(), summaryIcon, missing));
+                    List<IngredientAvailability.IngredientCount> counts = ((MenuRecipeOverview) gui.getWindow()).summary(handler);
+                    return counts == null ? CallbackButtonRender.UpdateResult.of()
+                            : CallbackButtonRender.UpdateResult.of(renderSummary(customCrafting.getApi().getLanguageAPI(), summaryIcon, counts));
                 })).register();
         builder.action(AUTOFILL.getKey()).state(state -> state
                 .icon(BookControl.AUTOFILL.icon(customCrafting, new ItemStack(Material.HOPPER)))
@@ -353,26 +357,42 @@ public class ClusterRecipeBook extends CCCluster {
                 })).register();
     }
 
-    static ItemStack renderSummary(LanguageAPI language, ItemStack icon, List<IngredientAvailability.MissingIngredient> missing) {
+    static ItemStack renderSummary(LanguageAPI language, ItemStack icon, List<IngredientAvailability.IngredientCount> counts) {
         ItemStack stack = icon.clone();
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) return stack;
-        meta.displayName(paperComponent(language.getComponent("inventories.recipe_book.global_items.availability.name")));
+        meta.displayName(paperComponent(language.getComponent("inventories.recipe_book.global_items.availability.name")
+                .decoration(TextDecoration.ITALIC, false)));
         List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
-        if (missing.isEmpty()) {
-            lore.add(paperComponent(language.getComponent("recipe_book.ingredients.all_available")));
-        } else {
-            for (IngredientAvailability.MissingIngredient ingredient : missing) {
-                Component name = ingredient.item() == null ? language.getComponent("recipe_book.ingredients.unknown")
-                        : GsonComponentSerializer.gson().deserialize(JSONComponentSerializer.json().serialize(ingredient.item().effectiveName()));
-                lore.add(paperComponent(language.getComponent("recipe_book.ingredients.shortage",
-                        Placeholder.component("ingredient", name),
-                        Placeholder.unparsed("amount", Integer.toString(ingredient.amount())))));
-            }
+        boolean allAvailable = true;
+        for (IngredientAvailability.IngredientCount ingredient : counts) {
+            Component name = ingredient.item() == null ? language.getComponent("recipe_book.ingredients.unknown")
+                    : GsonComponentSerializer.gson().deserialize(JSONComponentSerializer.json().serialize(ingredient.item().effectiveName()));
+            boolean available = ingredient.missing() == 0;
+            allAvailable &= available;
+            String key = available ? "available_count" : "missing_count";
+            lore.add(paperComponent(language.getComponent("recipe_book.ingredients." + key,
+                    Placeholder.component("ingredient", stripFormatting(name)),
+                    Placeholder.unparsed("amount", Integer.toString(ingredient.required())),
+                    Placeholder.unparsed("missing", Integer.toString(ingredient.missing())))
+                    .decoration(TextDecoration.ITALIC, false)));
+        }
+        if (allAvailable) {
+            lore.add(paperComponent(language.getComponent("recipe_book.ingredients.all_available")
+                    .decoration(TextDecoration.ITALIC, false)));
         }
         meta.lore(lore);
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    private static Component stripFormatting(Component component) {
+        Component plain = component.style(Style.empty()).children(component.children().stream()
+                .map(ClusterRecipeBook::stripFormatting).toList());
+        if (plain instanceof TranslatableComponent translated) {
+            return translated.args(translated.args().stream().map(ClusterRecipeBook::stripFormatting).toList());
+        }
+        return plain;
     }
 
     private static net.kyori.adventure.text.Component paperComponent(Component component) {

@@ -66,13 +66,13 @@ public class MenuRecipeOverview extends CCWindow {
     private static final String PREVIOUS_RECIPE = "previous_recipe";
     private final BukkitTask ingredientTask;
     private final ClusterRecipeBook cluster;
-    private final Map<GuiHandler<CCCache>, List<IngredientAvailability.MissingIngredient>> summaries = new WeakHashMap<>();
+    private final Map<GuiHandler<CCCache>, List<IngredientAvailability.IngredientCount>> summaries = new WeakHashMap<>();
 
-    List<IngredientAvailability.MissingIngredient> summary(GuiHandler<CCCache> handler) {
+    List<IngredientAvailability.IngredientCount> summary(GuiHandler<CCCache> handler) {
         return summaries.get(handler);
     }
 
-    private List<IngredientAvailability.MissingIngredient> updateSummary(GuiHandler<CCCache> handler, Player player, CustomRecipe<?> recipe) {
+    private List<IngredientAvailability.IngredientCount> updateSummary(GuiHandler<CCCache> handler, Player player, CustomRecipe<?> recipe) {
         var config = customCrafting.getConfigHandler().getConfig();
         if (!config.isRecipeBookMissingIngredientsEnabled() || !player.hasPermission("customcrafting.recipebook.missing_ingredients")) {
             summaries.remove(handler);
@@ -84,8 +84,8 @@ public class MenuRecipeOverview extends CCWindow {
             ItemStack[] restored = IngredientAvailability.restore(storage, table.getContents(), player.getInventory().getMaxStackSize());
             if (restored != null) storage = restored;
         }
-        List<IngredientAvailability.MissingIngredient> summary = new IngredientAvailability(player, recipe, config.isRecipeBookAutofillProtectSpecialItems())
-                .shortages(recipe, storage);
+        List<IngredientAvailability.IngredientCount> summary = new IngredientAvailability(player, recipe, config.isRecipeBookAutofillProtectSpecialItems())
+                .ingredientCounts(recipe, storage);
         summaries.put(handler, summary);
         return summary;
     }

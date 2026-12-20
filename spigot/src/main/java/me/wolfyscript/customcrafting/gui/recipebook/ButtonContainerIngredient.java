@@ -28,6 +28,8 @@ import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.recipes.CustomRecipeAnvil;
+import me.wolfyscript.customcrafting.recipes.items.Ingredient;
 import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.customcrafting.recipes.items.RecipeItemStack;
@@ -56,7 +58,9 @@ public class ButtonContainerIngredient extends Button<CCCache> {
     private static final String KEY = "ingredient.container_";
     private final CustomCrafting plugin;
     private final int ingredient;
+    private boolean recipeBookCluster;
     private final Map<GuiHandler<CCCache>, ItemStack> displayedItems = new WeakHashMap<>();
+    private final Set<GuiHandler<CCCache>> assignedInputs = Collections.newSetFromMap(new WeakHashMap<>());
 
     ButtonContainerIngredient(CustomCrafting plugin, int slot) {
         super(key(slot), ButtonType.DUMMY);
@@ -87,7 +91,7 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     @Override
     public void init(GuiCluster<CCCache> guiCluster) {
-
+        recipeBookCluster = ClusterRecipeBook.KEY.equals(guiCluster.getId());
     }
 
     public static void removeTasks(GuiHandler<CCCache> guiHandler) {
@@ -138,7 +142,7 @@ public class ButtonContainerIngredient extends Button<CCCache> {
         if (timing < variants.size() && canView(player, variants.get(timing)) && canViewRecipe(guiHandler, inventory)) {
             ItemStack displayed = displayedItems.get(guiHandler);
             boolean uses = click.getClick() == ClickType.RIGHT;
-            if (!uses && IngredientAvailability.isIngredientButton(viewedRecipe(guiHandler, inventory), ingredient)) {
+            if (!uses && assignedInputs.contains(guiHandler)) {
                 ClusterRecipeBook.openIngredient(plugin, guiHandler, inventory.inventory(), displayed);
             } else {
                 ClusterRecipeBook.openItem(plugin, guiHandler, inventory.inventory(), displayed, uses);
@@ -216,20 +220,38 @@ public class ButtonContainerIngredient extends Button<CCCache> {
     }
 
     public void removeVariants(GuiHandler<CCCache> guiHandler) {
+        assignedInputs.remove(guiHandler);
         variantsMap.remove(guiHandler);
         displayedItems.remove(guiHandler);
     }
 
     public void setVariants(GuiHandler<CCCache> guiHandler, RecipeItemStack recipeItemStack) {
-        setVariants(guiHandler, recipeItemStack.choices());
+        boolean anvilResult = ingredient == 34 && assignedRecipe(guiHandler) instanceof CustomRecipeAnvil;
+        setVariants(guiHandler, recipeItemStack.choices(), recipeItemStack instanceof Ingredient && !anvilResult);
     }
 
     public void setVariants(GuiHandler<CCCache> guiHandler, List<StackReference> variants) {
+        CustomRecipe<?> recipe = assignedRecipe(guiHandler);
+        setVariants(guiHandler, variants, recipe != null && IngredientAvailability.isIngredientButton(recipe, ingredient));
+    }
+
+    private CustomRecipe<?> assignedRecipe(GuiHandler<CCCache> handler) {
+        CCCache cache = handler.getCustomCache();
+        return recipeBookCluster ? cache.getRecipeBookCache().getCurrentRecipe() : cache.getCacheRecipeView().getRecipe().orElse(null);
+    }
+
+    private void setVariants(GuiHandler<CCCache> guiHandler, List<StackReference> variants, boolean input) {
         List<StackReference> visible = variants == null ? List.of() : variants.stream()
                 .filter(Objects::nonNull)
                 .filter(reference -> canView(guiHandler.getPlayer(), reference))
                 .toList();
         variantsMap.put(guiHandler, visible);
+        displayedItems.remove(guiHandler);
+        if (input) {
+            assignedInputs.add(guiHandler);
+        } else {
+            assignedInputs.remove(guiHandler);
+        }
         removeTask(guiHandler);
         setTiming(guiHandler, 0);
     }
