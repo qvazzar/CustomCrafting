@@ -19,6 +19,14 @@
     }
   },
   "recipe_book": {
+    "search_dialog": {
+      "title": "搜尋配方",
+      "result": "產物名稱、材質或物品/配方 ID",
+      "ingredients": "材料（以逗號分隔）",
+      "category": "分類",
+      "submit": "搜尋",
+      "cancel": "取消"
+    },
     "filter_navigation": [
       "<grey>[<green>左鍵</green>] 下一類别</grey>",
       "<grey>[<green>右鍵</green>] 上一類别</grey>"
@@ -3122,6 +3130,15 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>首頁</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>搜尋配方</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>沒有相符的配方</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» 世界時間 «</b></gold>",
@@ -3284,9 +3301,8 @@
         "back_to_list": {
           "name": "<grey>\u27A6</grey> <yellow><b>返回</b></yellow>",
           "lore": [
-            "<green>左鍵</green> <grey>»</grey> <yellow>上一個配方</yellow>",
-            "<green右鍵</green> <grey>»</grey> <yellow>配方列表</yellow>",
-            "<green>Shift+點擊</green> <grey>»</grey> <yellow>關閉書本</yellow>"
+            "<green>左鍵</green> <grey>»</grey> <yellow>返回</yellow>",
+            "<green>中鍵</green> <grey>»</grey> <yellow>關閉配方書</yellow>"
           ]
         }
       },
@@ -3344,6 +3360,9 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "search_title": "搜尋結果",
+        "uses_title": "使用此物品的配方",
+        "obtaining_title": "製作此物品的配方",
         "items": {
         }
       }

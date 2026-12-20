@@ -20,6 +20,14 @@
     }
   },
   "recipe_book": {
+    "search_dialog": {
+      "title": "Search recipes",
+      "result": "Result name, material or item/recipe ID",
+      "ingredients": "Ingredients (comma-separated)",
+      "category": "Category",
+      "submit": "Search",
+      "cancel": "Cancel"
+    },
     "filter_navigation": [
       "<grey>[<green>Left Click</green>] Next category</grey>",
       "<grey>[<green>Right Click</green>] Previous category</grey>"
@@ -3305,6 +3313,15 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>Home</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>Search recipes</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>No matching recipes</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» World Time «</b></gold>",
@@ -3475,9 +3492,8 @@
         "back_to_list": {
           "name": "<grey>\u27A6</grey> <yellow><b>Return</b></yellow>",
           "lore": [
-            "<green>Left-Click</green> <grey>»</grey> <yellow>Previous Recipe</yellow>",
-            "<green>Right-Click</green> <grey>»</grey> <yellow>Recipe List</yellow>",
-            "<green>Shift-Click</green> <grey>»</grey> <yellow>Close Book</yellow>"
+            "<green>Left click</green> <grey>»</grey> <yellow>Back</yellow>",
+            "<green>Middle click</green> <grey>»</grey> <yellow>Close the book</yellow>"
           ]
         }
       },
@@ -3535,6 +3551,9 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "search_title": "Search results",
+        "uses_title": "Recipes that use this item",
+        "obtaining_title": "Recipes that produce this item",
         "items": {
 
         }

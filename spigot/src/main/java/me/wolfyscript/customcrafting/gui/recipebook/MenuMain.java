@@ -25,69 +25,72 @@ package me.wolfyscript.customcrafting.gui.recipebook;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.data.CCCache;
-import me.wolfyscript.customcrafting.data.CCPlayerData;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.gui.CCWindow;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
-import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
-import org.bukkit.Material;
 import org.bukkit.inventory.InventoryView;
-import org.bukkit.inventory.ItemStack;
+
+import java.util.List;
 
 class MenuMain extends CCWindow {
 
-    private static final String BACK_BOTTOM = "back_bottom";
+    private final ClusterRecipeBook cluster;
 
     MenuMain(ClusterRecipeBook cluster, CustomCrafting customCrafting) {
-        super(cluster, ClusterRecipeBook.MAIN_MENU.getKey(), customCrafting.getConfigHandler().getRecipeBookConfig().getCategoryAlign().getRequiredRows() * 9 + 9, customCrafting);
+        super(cluster, ClusterRecipeBook.MAIN_MENU.getKey(), ClusterRecipeBook.INVENTORY_SIZE, customCrafting);
+        this.cluster = cluster;
     }
 
     @Override
     public void onInit() {
-        var categories = customCrafting.getConfigHandler().getRecipeBookConfig();
-        for (String categoryId : categories.getSortedCategories()) {
+        RecipeBookConfig config = customCrafting.getConfigHandler().getRecipeBookConfig();
+        for (String categoryId : config.getSortedCategories()) {
             registerButton(new ButtonCategoryMain(categoryId, customCrafting));
         }
-        getButtonBuilder().action(BACK_BOTTOM).state(s -> s.key(ClusterMain.BACK_BOTTOM).icon(Material.BARRIER).action((cache, guiHandler, player, guiInventory, i, event) -> {
-            ClusterRecipeBook.leaveBook(customCrafting, guiHandler, guiInventory.inventory());
-            return true;
-        })).register();
     }
 
     @Override
-    public void onUpdateAsync(GuiUpdate<CCCache> event) {
-        super.onUpdateAsync(event);
-        CCPlayerData data = PlayerUtil.getStore(event.getPlayer());
-        if (customCrafting.getConfigHandler().getConfig().isGUIDrawBackground()) {
-            event.setButton(8, data.getLightBackground());
-        } else {
-            event.setItem(8, new ItemStack(Material.AIR));
-        }
-
-        var categories = customCrafting.getConfigHandler().getRecipeBookConfig();
-        RecipeBookConfig.CategoryAlign categoryAlign = categories.getCategoryAlign();
-        var sorted = categories.getSortedCategories();
-        int catIndex = 0;
-        int rows = categoryAlign.getRequiredRows();
-        for (int i = 0; i < rows; i++) {
-            // Get the slots of the specified alignment.
-            int[] slots = categoryAlign.getAlign().getSlotsForAmount(Math.min(categoryAlign.getMaxPerRow(), sorted.size() - catIndex));
-            for (int j = 0; j < slots.length && catIndex < sorted.size(); j++) {
-                var currentId = sorted.get(catIndex);
-                // If there is a custom slot lets use it; otherwise use specified alignment.
-                event.setButton(categoryAlign.getCustomSlot(currentId).orElse(i*9 + slots[j]), "main_category." + currentId);
-                catIndex++;
+    public void onUpdateAsync(GuiUpdate<CCCache> update) {
+        GuiHandler<CCCache> handler = update.getGuiHandler();
+        if (!handler.isWindowOpen() || handler.getWindow() != this || handler.getCustomCache().getRecipeBookCache().isReplacedScreen(update.inventory())) return;
+        handler.getCustomCache().getButtons(this).clear();
+        super.onUpdateAsync(update);
+        if (!customCrafting.getConfigHandler().getConfig().isGUIDrawBackground()) {
+            for (int slot = 0; slot < ClusterRecipeBook.INVENTORY_SIZE; slot++) {
+                update.setButton(slot, ClusterMain.EMPTY);
             }
         }
-        event.setButton(getSize() - 5, BACK_BOTTOM);
+        RecipeBookConfig config = customCrafting.getConfigHandler().getRecipeBookConfig();
+        RecipeBookConfig.CategoryAlign align = config.getCategoryAlign();
+        List<String> categories = config.getSortedCategories();
+        RecipeBookCache book = update.getGuiHandler().getCustomCache().getRecipeBookCache();
+        int perRow = Math.clamp(align.getMaxPerRow(), 1, 9);
+        int pageSize = perRow * 5;
+        int lastPage = Math.max(0, (categories.size() - 1) / pageSize);
+        book.setPage(Math.clamp(book.getPage(), 0, lastPage));
+        int first = book.getPage() * pageSize;
+        int end = Math.min(categories.size(), first + pageSize);
+        int index = first;
+        for (int row = 0; index < end; row++) {
+            int[] slots = align.getAlign().getSlotsForAmount(Math.min(perRow, end - index));
+            for (int offset : slots) {
+                String categoryId = categories.get(index++);
+                int defaultSlot = row * 9 + offset;
+                int slot = align.getCustomSlot(categoryId).filter(value -> value >= 0 && value < ClusterRecipeBook.CARDS_PER_PAGE)
+                        .orElse(defaultSlot);
+                update.setButton(slot, "main_category." + categoryId);
+            }
+        }
+        cluster.listControls(update, book.getPage() > 0, book.getPage() < lastPage, false);
     }
 
     @Override
-    public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
-        EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
-        return super.onClose(guiHandler, guiInventory, transaction);
+    public boolean onClose(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryView view) {
+        EliteCraftingCluster.finishBook(handler, view.getTopInventory());
+        return super.onClose(handler, inventory, view);
     }
 }

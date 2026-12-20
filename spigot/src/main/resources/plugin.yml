@@ -27,6 +27,24 @@ permissions:
         default: op
       customcrafting.craft.*:
         default: op
+      customcrafting.recipebook.search:
+        description: Search the custom recipe book
+        default: true
+      customcrafting.recipebook.uses:
+        description: Find recipes using an item
+        default: true
+      customcrafting.recipebook.favorites:
+        description: View and manage favorite recipes
+        default: true
+      customcrafting.recipebook.history:
+        description: View and clear crafting history
+        default: true
+      customcrafting.recipebook.autofill:
+        description: Fill the Elite workbench from a recipe
+        default: true
+      customcrafting.recipebook.missing_ingredients:
+        description: See which recipe ingredients are missing
+        default: true
       customcrafting.inv.*:
         default: op
         children:
@@ -47,6 +65,8 @@ permissions:
             default: true
             children:
               customcrafting.inv.recipe_book.main_menu:
+                default: true
+              customcrafting.inv.recipe_book.category_overview:
                 default: true
               customcrafting.inv.recipe_book.recipe_book:
                 default: true

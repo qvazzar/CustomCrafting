@@ -66,6 +66,7 @@ class ButtonCategoryItem extends Button<CCCache> {
                         nextIndex = currentIndex > 0 ? currentIndex - 1 : recipeBookConfig.getSortedFilters().size() - 1;
                     }
                     bookCache.setCategoryFilter(recipeBookConfig.getFilter(nextIndex));
+                    bookCache.setPage(0);
                 });
             }
         }
@@ -74,7 +75,12 @@ class ButtonCategoryItem extends Button<CCCache> {
 
     @Override
     public void render(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> guiInventory, Inventory inventory, ItemStack itemStack, int slot, boolean help) {
-        guiHandler.getCustomCache().getRecipeBookCache().getCategoryFilter().ifPresent(filter -> inventory.setItem(slot, filter.createItemStack(customCrafting)));
+        guiHandler.getCustomCache().getRecipeBookCache().getCategoryFilter().ifPresent(filter -> {
+            ItemStack icon = filter.createItemStack(customCrafting);
+            ItemStack configured = BookControl.FILTER.icon(customCrafting, icon);
+            icon = icon.withType(configured.getType());
+            inventory.setItem(slot, icon);
+        });
     }
 
     @Override

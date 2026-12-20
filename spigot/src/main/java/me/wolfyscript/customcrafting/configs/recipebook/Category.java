@@ -26,6 +26,7 @@ import com.google.common.base.Preconditions;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.utils.NamespacedKeyUtils;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.*;
 import me.wolfyscript.utilities.api.nms.network.MCByteBuf;
@@ -96,10 +97,17 @@ public class Category extends CategorySettings {
     }
 
     public List<RecipeContainer> getRecipeList(Player player, CategoryFilter filter, CacheEliteCraftingTable cacheEliteCraftingTable) {
-        if (cacheEliteCraftingTable != null) {
-            return getContainers(filter).stream().filter(container -> container.canView(player) && container.isValid(cacheEliteCraftingTable)).toList();
-        }
-        return getContainers(filter).stream().filter(container -> container.canView(player)).toList();
+        return getContainers(filter).stream()
+                .filter(container -> !container.getRecipes(player, cacheEliteCraftingTable, filter).isEmpty())
+                .toList();
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public List<CustomRecipe<?>> getRecipes(Player player, @Nullable CategoryFilter filter, @Nullable CacheEliteCraftingTable table) {
+        return getContainers(filter).stream()
+                .flatMap(container -> container.getRecipes(player, table, filter).stream())
+                .distinct()
+                .toList();
     }
 
     /**

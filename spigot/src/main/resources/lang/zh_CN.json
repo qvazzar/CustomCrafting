@@ -29,6 +29,14 @@
     }
   },
   "recipe_book": {
+    "search_dialog": {
+      "title": "搜索配方",
+      "result": "产物名称、材质或物品/配方 ID",
+      "ingredients": "原料（用逗号分隔）",
+      "category": "分类",
+      "submit": "搜索",
+      "cancel": "取消"
+    },
     "filter_navigation": [
       "<grey>[<green>左键</green>] 下一类别</grey>",
       "<grey>[<green>右键</green>] 上一类别</grey>"
@@ -3239,6 +3247,15 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>首页</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>搜索配方</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>没有匹配的配方</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» 世界时间 «",
@@ -3410,7 +3427,8 @@
         "back_to_list": {
           "name": "<grey><b>返回",
           "lore": [
-            "<grey>» <yellow>返回配方列表"
+            "<green>左键</green> <grey>»</grey> <yellow>返回</yellow>",
+            "<green>中键</green> <grey>»</grey> <yellow>关闭配方书</yellow>"
           ]
         }
       },
@@ -3475,6 +3493,9 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "search_title": "搜索结果",
+        "uses_title": "使用此物品的配方",
+        "obtaining_title": "制作此物品的配方",
         "items": {
         }
       }

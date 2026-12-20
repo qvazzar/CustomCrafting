@@ -26,10 +26,12 @@ import com.wolfyscript.utilities.bukkit.TagResolverUtil;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.gui.CCWindow;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.recipes.CustomRecipeCauldron;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.lib.net.kyori.adventure.platform.bukkit.BukkitComponentSerializer;
@@ -45,7 +47,6 @@ import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import me.wolfyscript.utilities.util.inventory.PlayerHeadUtils;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.scheduler.BukkitTask;
@@ -56,21 +57,20 @@ import java.util.function.Supplier;
 
 public class MenuRecipeOverview extends CCWindow {
 
-    private static final String BACK = "back";
     private static final String NEXT_RECIPE = "next_recipe";
     private static final String PREVIOUS_RECIPE = "previous_recipe";
     private final BukkitTask ingredientTask;
 
     MenuRecipeOverview(ClusterRecipeBook cluster, CustomCrafting customCrafting) {
         super(cluster, ClusterRecipeBook.RECIPE_OVERVIEW.getKey(), 54, customCrafting);
-        this.ingredientTask = Bukkit.getScheduler().runTaskTimerAsynchronously(customCrafting, () -> {
+        this.ingredientTask = Bukkit.getScheduler().runTaskTimer(customCrafting, () -> {
             for (int i = 0; i < 37; i++) {
-                Button<CCCache> btn = cluster.getButton("ingredient.container_" + i);
-                if (btn instanceof ButtonContainerIngredient cBtn) {
-                    Bukkit.getScheduler().runTask(customCrafting, () -> cBtn.getTasks().removeIf(Supplier::get));
+                Button<CCCache> btn = cluster.getButton(ButtonContainerIngredient.key(i));
+                if (btn instanceof ButtonContainerIngredient ingredient) {
+                    ingredient.getTasks().removeIf(Supplier::get);
                 }
             }
-        }, 1, customCrafting.getConfigHandler().getRecipeBookConfig().getVariationCycle().getPeriodIngredient());
+        }, 1, Math.max(1, customCrafting.getConfigHandler().getRecipeBookConfig().getVariationCycle().getPeriodIngredient()));
     }
 
     public void reset() {
@@ -79,62 +79,53 @@ public class MenuRecipeOverview extends CCWindow {
 
     @Override
     public Component onUpdateTitle(Player player, @Nullable GUIInventory<CCCache> inventory, GuiHandler<CCCache> guiHandler) {
-        var recipeBookCache = guiHandler.getCustomCache().getRecipeBookCache();
-        if (recipeBookCache.getSubFolder() > 0) {
-            List<CustomRecipe<?>> recipes = recipeBookCache.getSubFolderRecipes();
-            int maxPages = recipes.size();
-            if (recipeBookCache.getSubFolderPage() >= maxPages) {
-                recipeBookCache.setSubFolderPage(0);
-            }
-            if (recipeBookCache.getSubFolderPage() < recipes.size()) {
-                CustomRecipe<?> customRecipe = recipes.get(recipeBookCache.getSubFolderPage());
-                final TagResolver papiResolver = TagResolverUtil.papi(player);
-                final TagResolver langResolver = TagResolver.resolver("translate", (args, context) -> {
-                    String text = args.popOr("The <translate> tag requires exactly one argument! The path to the language entry!").value();
-                    return Tag.selfClosingInserting(getChat().translated(text, papiResolver));
-                });
-                String text = customCrafting.getConfigHandler().getConfig().getRecipeBookTypeName(customRecipe.getRecipeType());
-                TagResolver recipeTypeTitle = Placeholder.component("recipe_type_title", getChat().getMiniMessage().deserialize(text, papiResolver, langResolver));
-                return wolfyUtilities.getLanguageAPI().getComponent("inventories." + getNamespacedKey().getNamespace() + "." + getNamespacedKey().getKey() + ".gui_name", recipeTypeTitle, TagResolverUtil.papi(player));
-            }
+        RecipeBookCache book = guiHandler.getCustomCache().getRecipeBookCache();
+        List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
+        if (!recipes.isEmpty()) {
+            CustomRecipe<?> recipe = recipes.get(book.getVisibleDetailPage(recipes));
+            TagResolver papi = TagResolverUtil.papi(player);
+            TagResolver lang = TagResolver.resolver("translate", (args, context) -> {
+                String text = args.popOr("The <translate> tag requires exactly one argument! The path to the language entry!").value();
+                return Tag.selfClosingInserting(getChat().translated(text, papi));
+            });
+            String text = customCrafting.getConfigHandler().getConfig().getRecipeBookTypeName(recipe.getRecipeType());
+            TagResolver title = Placeholder.component("recipe_type_title", getChat().getMiniMessage().deserialize(text, papi, lang));
+            return wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.recipe_book.gui_name", title, papi);
         }
         return super.onUpdateTitle(player, inventory, guiHandler);
     }
 
     @Override
     public void onInit() {
-        getButtonBuilder().action(BACK).state(state -> state.key(ClusterMain.BACK_BOTTOM).icon(Material.BARRIER).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
-            ButtonContainerIngredient.resetButtons(guiHandler);
-            ButtonContainerRecipeBook.resetButtons(guiHandler);
-            guiHandler.openPreviousWindow();
-            return true;
-        })).register();
-        getButtonBuilder().action(NEXT_RECIPE).state(state -> state.icon(PlayerHeadUtils.getViaURL("c86185b1d519ade585f184c34f3f3e20bb641deb879e81378e4eaf209287")).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
+        getButtonBuilder().action(NEXT_RECIPE).state(state -> state.icon(BookControl.NEXT.icon(customCrafting, PlayerHeadUtils.getViaURL("c86185b1d519ade585f184c34f3f3e20bb641deb879e81378e4eaf209287"))).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             var book = cache.getRecipeBookCache();
-            ButtonContainerIngredient.resetButtons(guiHandler);
-            int nextPage = book.getSubFolderPage() + 1;
-            if (nextPage < book.getSubFolderRecipes().size()) {
-                book.setSubFolderPage(nextPage);
+            List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
+            int nextPage = book.getVisibleDetailPage(recipes) + 1;
+            if (nextPage < recipes.size()) {
+                ButtonContainerIngredient.resetButtons(guiHandler);
+                book.selectDetail(recipes, nextPage);
                 book.setPrepareRecipe(true);
                 updateTitle(guiHandler, player, guiInventory);
             }
             return true;
         }).render((cache, guiHandler, player, guiInventory, itemStack, i) -> {
             var book = guiHandler.getCustomCache().getRecipeBookCache();
-            return CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("page", String.valueOf(book.getSubFolderPage() + 1)), Placeholder.unparsed("max_pages", String.valueOf(book.getSubFolderRecipes().size())));
+            return CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("page", String.valueOf(book.getSubFolderPage() + 1)), Placeholder.unparsed("max_pages", String.valueOf(book.getVisibleDetails(player).size())));
         })).register();
-        getButtonBuilder().action(PREVIOUS_RECIPE).state(state -> state.icon(PlayerHeadUtils.getViaURL("ad73cf66d31b83cd8b8644c15958c1b73c8d97323b801170c1d8864bb6a846d")).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
+        getButtonBuilder().action(PREVIOUS_RECIPE).state(state -> state.icon(BookControl.PREVIOUS.icon(customCrafting, PlayerHeadUtils.getViaURL("ad73cf66d31b83cd8b8644c15958c1b73c8d97323b801170c1d8864bb6a846d"))).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             var book = cache.getRecipeBookCache();
-            ButtonContainerIngredient.resetButtons(guiHandler);
-            if (book.getSubFolderPage() > 0) {
-                book.setSubFolderPage(book.getSubFolderPage() - 1);
+            List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
+            int previousPage = book.getVisibleDetailPage(recipes) - 1;
+            if (previousPage >= 0) {
+                ButtonContainerIngredient.resetButtons(guiHandler);
+                book.selectDetail(recipes, previousPage);
                 book.setPrepareRecipe(true);
                 updateTitle(guiHandler, player, guiInventory);
             }
             return true;
         }).render((cache, guiHandler, player, guiInventory, itemStack, i) -> {
             var book = guiHandler.getCustomCache().getRecipeBookCache();
-            return CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("page", String.valueOf(book.getSubFolderPage() + 1)), Placeholder.unparsed("max_pages", String.valueOf(book.getSubFolderRecipes().size())));
+            return CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("page", String.valueOf(book.getSubFolderPage() + 1)), Placeholder.unparsed("max_pages", String.valueOf(book.getVisibleDetails(player).size())));
         })).register();
     }
 
@@ -149,52 +140,49 @@ public class MenuRecipeOverview extends CCWindow {
 
     @Override
     public void onUpdateAsync(GuiUpdate<CCCache> event) {
+        GuiHandler<CCCache> handler = event.getGuiHandler();
+        if (!handler.isWindowOpen() || handler.getWindow() != this || handler.getCustomCache().getRecipeBookCache().isReplacedScreen(event.inventory())) return;
+        handler.getCustomCache().getButtons(this).clear();
         super.onUpdateAsync(event);
-        var player = event.getPlayer();
-        CCPlayerData playerStore = PlayerUtil.getStore(player);
-        NamespacedKey grayBtnKey = playerStore.getLightBackground();
-        var recipeBookCache = event.getGuiHandler().getCustomCache().getRecipeBookCache();
-        if (recipeBookCache.getSubFolder() > 0) {
-            if (customCrafting.getConfigHandler().getConfig().isGUIDrawBackground()) {
-                for (int i = 1; i < 9; i++) {
-                    event.setButton(i, grayBtnKey);
-                }
-                for (int i = 36; i < 45; i++) {
-                    event.setButton(i, grayBtnKey);
-                }
-            }
-            List<CustomRecipe<?>> recipes = recipeBookCache.getSubFolderRecipes();
-            int maxPages = recipes.size();
-            if (recipeBookCache.getSubFolderPage() >= maxPages) {
-                recipeBookCache.setSubFolderPage(0);
-            }
-            if (recipeBookCache.getSubFolderPage() < recipes.size()) {
-                CustomRecipe<?> customRecipe = recipes.get(recipeBookCache.getSubFolderPage());
-                if (recipeBookCache.isPrepareRecipe()) { //This makes sure we only prepare the recipe once
-                    //A new prepare can be queued by using book.setPrepareRecipe(true)
-                    recipeBookCache.applyRecipeToButtons(event.getGuiHandler(), customRecipe);
-                    recipeBookCache.setPrepareRecipe(false);
-                }
-                customRecipe.renderMenu(this, event);
-                boolean elite = RecipeType.Container.ELITE_CRAFTING.isInstance(customRecipe);
-                if (recipeBookCache.getSubFolderPage() > 0) {
-                    event.setButton(elite ? 51 : 48, PREVIOUS_RECIPE);
-                }
-                event.setButton(elite ? 52 : 49, ClusterRecipeBook.BACK_TO_LIST);
-                if (recipeBookCache.getSubFolderPage() + 1 < recipes.size()) {
-                    event.setButton(elite ? 53 : 50, NEXT_RECIPE);
-                }
-            } else {
-                // The cached recipes may be empty after the book was re-indexed; always keep the way back to the list.
-                event.setButton(49, ClusterRecipeBook.BACK_TO_LIST);
+        Player player = event.getPlayer();
+        RecipeBookCache book = event.getGuiHandler().getCustomCache().getRecipeBookCache();
+        if (!customCrafting.getConfigHandler().getConfig().isGUIDrawBackground()) {
+            for (int slot = 0; slot < getSize(); slot++) {
+                event.setButton(slot, ClusterMain.EMPTY);
             }
         }
-
+        List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
+        if (recipes.isEmpty()) {
+            ButtonContainerIngredient.resetButtons(event.getGuiHandler());
+            book.setPrepareRecipe(true);
+            event.setButton(22, ClusterRecipeBook.NO_RESULTS);
+            event.setButton(45, ClusterRecipeBook.BACK_TO_LIST);
+            event.setButton(46, ClusterRecipeBook.HOME);
+            return;
+        }
+        int page = book.getVisibleDetailPage(recipes);
+        book.selectDetail(recipes, page);
+        CustomRecipe<?> recipe = recipes.get(page);
+        if (book.getPreparedRecipe() != recipe) ButtonContainerIngredient.resetButtons(event.getGuiHandler());
+        book.prepareVisibleRecipe(event.getGuiHandler(), recipe);
+        if (customCrafting.getConfigHandler().getConfig().isGUIDrawBackground()) {
+            CCPlayerData playerStore = PlayerUtil.getStore(player);
+            NamespacedKey light = playerStore.getLightBackground();
+            for (int slot = 1; slot < 9; slot++) event.setButton(slot, light);
+            for (int slot = 36; slot < 45; slot++) event.setButton(slot, light);
+        }
+        recipe.renderMenu(this, event);
+        RecipeDetailControls controls = recipe instanceof CustomRecipeCauldron ? RecipeDetailControls.CAULDRON
+                : RecipeType.Container.ELITE_CRAFTING.isInstance(recipe) ? RecipeDetailControls.ELITE : RecipeDetailControls.STANDARD;
+        event.setButton(controls.back(), ClusterRecipeBook.BACK_TO_LIST);
+        event.setButton(controls.home(), ClusterRecipeBook.HOME);
+        if (book.getSubFolderPage() > 0) event.setButton(controls.previous(), PREVIOUS_RECIPE);
+        if (book.getSubFolderPage() + 1 < recipes.size()) event.setButton(controls.next(), NEXT_RECIPE);
     }
 
     @Override
     public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
-        ButtonContainerIngredient.removeTasks(guiHandler);
+        ButtonContainerIngredient.resetButtons(guiHandler);
         ButtonContainerRecipeBook.resetButtons(guiHandler);
         EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
         return super.onClose(guiHandler, guiInventory, transaction);

@@ -19,6 +19,14 @@
     }
   },
   "recipe_book": {
+    "search_dialog": {
+      "title": "Поиск рецептов",
+      "result": "Название, материал или ID предмета/рецепта",
+      "ingredients": "Ингредиенты (через запятую)",
+      "category": "Категория",
+      "submit": "Найти",
+      "cancel": "Отмена"
+    },
     "filter_navigation": [
       "<grey>[<green>ЛКМ</green>] Следующая категория</grey>",
       "<grey>[<green>ПКМ</green>] Предыдущая категория</grey>"
@@ -3298,6 +3306,15 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>На главную</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>Поиск рецептов</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>Подходящие рецепты не найдены</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» Мировое время «</b></gold>",
@@ -3469,9 +3486,8 @@
         "back_to_list": {
           "name": "<grey>\u27A6</grey> <yellow><b>Назад</b></yellow>",
           "lore": [
-            "<green>ЛКМ</green> <grey>»</grey> <yellow>Предыдущий рецепт</yellow>",
-            "<green>ПКМ</green> <grey>»</grey> <yellow>Список рецептов</yellow>",
-            "<green>Shift+Нажатие</green> <grey>»</grey> <yellow>Закрыть книгу</yellow>"
+            "<green>ЛКМ</green> <grey>»</grey> <yellow>Назад</yellow>",
+            "<green>Колесо мыши</green> <grey>»</grey> <yellow>Закрыть книгу</yellow>"
           ]
         }
       },
@@ -3529,6 +3545,9 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "search_title": "Результаты поиска",
+        "uses_title": "Рецепты с этим предметом",
+        "obtaining_title": "Рецепты получения предмета",
         "items": {
         }
       }

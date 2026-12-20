@@ -55,9 +55,10 @@ class ButtonCategoryMain extends Button<CCCache> {
     @Override
     public boolean execute(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> inventory, int slot, InventoryInteractEvent event) {
         if (category != null) {
-            var knowledgeBook = guiHandler.getCustomCache().getRecipeBookCache();
-            knowledgeBook.setCategory(category);
-            guiHandler.openWindow(ClusterRecipeBook.CATEGORY_OVERVIEW);
+            ClusterRecipeBook.afterClick(customCrafting, guiHandler, inventory.inventory(), () -> {
+                guiHandler.getCustomCache().getRecipeBookCache().openCategory(category);
+                ClusterRecipeBook.openCurrent(guiHandler);
+            });
         }
         return true;
     }

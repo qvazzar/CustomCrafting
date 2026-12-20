@@ -22,6 +22,7 @@
 
 package me.wolfyscript.customcrafting.configs.recipebook;
 
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.lib.com.fasterxml.jackson.annotation.*;
 import me.wolfyscript.utilities.api.nms.network.MCByteBuf;
 import me.wolfyscript.utilities.util.inventory.CreativeModeTab;
@@ -29,6 +30,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
+import org.bukkit.entity.Player;
 
 import java.util.HashSet;
 import java.util.Locale;
@@ -58,7 +60,7 @@ public class CategoryFilter extends CategorySettings {
         super(category);
         this.creativeModeTabs = new HashSet<>(category.creativeModeTabs);
         this.items = new HashSet<>(category.items);
-        this.totalMaterials = new HashSet<>();
+        this.totalMaterials = new HashSet<>(category.totalMaterials);
         this.tags = new HashSet<>(category.tags);
     }
 
@@ -115,6 +117,15 @@ public class CategoryFilter extends CategorySettings {
             return false;
         }
         return tags.stream().anyMatch(materialTag -> container.isValid(materialTag.getValues())) || container.isValid(totalMaterials);
+    }
+
+    boolean matches(CustomRecipe<?> recipe, String group, Player player) {
+        if (group != null && !groups.isEmpty() && !groups.contains(group)) return false;
+        if (group == null && ((!recipes.isEmpty() && !recipes.contains(recipe.getNamespacedKey()))
+                || (!folders.isEmpty() && !folders.contains(recipe.getNamespacedKey().getNamespace())))) return false;
+        if (totalMaterials.isEmpty() && tags.isEmpty()) return true;
+        return RecipeContainer.displayItems(recipe, player).stream().anyMatch(stack ->
+                totalMaterials.contains(stack.getType()) || tags.stream().anyMatch(tag -> tag.isTagged(stack.getType())));
     }
 
     @Override

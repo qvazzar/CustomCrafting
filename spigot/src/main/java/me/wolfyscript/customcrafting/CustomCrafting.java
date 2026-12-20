@@ -57,6 +57,8 @@ import me.wolfyscript.customcrafting.listeners.cooking.FurnaceListener;
 import me.wolfyscript.customcrafting.listeners.crafting.CraftListener;
 import me.wolfyscript.customcrafting.listeners.crafting.CrafterListener;
 import me.wolfyscript.customcrafting.listeners.smithing.SmithingListener;
+import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
+import me.wolfyscript.customcrafting.recipebook.RecipeSearchDialog;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.recipes.anvil.RepairTask;
 import me.wolfyscript.customcrafting.recipes.anvil.RepairTaskDefault;
@@ -129,6 +131,8 @@ public class CustomCrafting extends JavaPlugin {
     private ConfigHandler configHandler;
     private DataHandler dataHandler;
     private RecipeBookDataService recipeBookData;
+    private RecipeBookIndex recipeBookIndex;
+    private RecipeSearchDialog recipeSearchDialog;
     //Network
     private final UpdateChecker updateChecker;
     //Compatibility
@@ -298,6 +302,8 @@ public class CustomCrafting extends JavaPlugin {
         this.recipeBookData = new RecipeBookDataService(
                 getDataFolder().toPath().resolve("recipe-book.db"), getLogger(), Clock.systemUTC());
         this.recipeBookData.initialize();
+        this.recipeBookIndex = new RecipeBookIndex(this);
+        this.recipeSearchDialog = new RecipeSearchDialog(this);
         Bukkit.getOnlinePlayers().forEach(player -> this.recipeBookData.join(player.getUniqueId()));
 
         writeBanner();
@@ -327,6 +333,9 @@ public class CustomCrafting extends JavaPlugin {
     @Override
     public void onDisable() {
         try {
+            if (recipeSearchDialog != null) {
+                recipeSearchDialog.endSessions();
+            }
             configHandler.save();
         } catch (IOException e) {
             e.printStackTrace();
@@ -343,6 +352,22 @@ public class CustomCrafting extends JavaPlugin {
      */
     public RecipeBookDataService getRecipeBookData() {
         return recipeBookData;
+    }
+
+    /**
+     * @return the index of recipes available to the recipe book
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeBookIndex getRecipeBookIndex() {
+        return recipeBookIndex;
+    }
+
+    /**
+     * @return the recipe book search dialog
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeSearchDialog getRecipeSearchDialog() {
+        return recipeSearchDialog;
     }
 
     private void writeBanner() {
@@ -374,6 +399,7 @@ public class CustomCrafting extends JavaPlugin {
         pM.registerEvents(new GrindStoneListener(this), this);
         pM.registerEvents(new BrewingStandListener(api, this), this);
         pM.registerEvents(new RecipeBookListener(this), this);
+        pM.registerEvents(recipeSearchDialog, this);
         pM.registerEvents(new SmithingListener(this), this);
         pM.registerEvents(new CampfireListener(this), this);
         var recipeSynchronizationListener = new RecipeSynchronizationListener(this);

@@ -61,7 +61,7 @@ public class ClusterRecipeView extends CCCluster {
             }
             return CallbackButtonRender.UpdateResult.of(typePlaceholder);
         }).orElseGet(CallbackButtonRender.UpdateResult::of))).register();
-        btnB.dummy("anvil.durability").state(s -> s.key(new NamespacedKey(ClusterRecipeBook.KEY, "cooking.icon")).icon(Material.ANVIL).render((cache, guiHandler, player, guiInventory, itemStack, i) -> CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("var", String.valueOf(((CustomRecipeAnvil) guiHandler.getCustomCache().getRecipeBookCache().getCurrentRecipe()).getDurability()))))).register();
+        btnB.dummy("anvil.durability").state(s -> s.key(new NamespacedKey(ClusterRecipeBook.KEY, "cooking.icon")).icon(Material.ANVIL).render((cache, guiHandler, player, guiInventory, itemStack, i) -> CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("var", String.valueOf(((CustomRecipeAnvil) guiHandler.getCustomCache().getCacheRecipeView().getRecipe().orElseThrow()).getDurability()))))).register();
         btnB.dummy("cauldron.water.enabled").state(s -> s.key(new NamespacedKey(ClusterRecipeBook.KEY, "cauldron.water.enabled")).icon(PlayerHeadUtils.getViaURL("848a19cdf42d748b41b72fb4376ae3f63c1165d2dce0651733df263446c77ba6")).render((cache, guiHandler, player, guiInventory, itemStack, i) -> guiHandler.getCustomCache().getCacheRecipeView().getRecipe().map(customRecipe -> CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("lvl", String.valueOf(((CustomRecipeCauldron) customRecipe).getFluidLevel())))).orElseGet(CallbackButtonRender.UpdateResult::of))).register();
         btnB.dummy("brewing.icon").state(s -> s.key(new NamespacedKey(ClusterRecipeBook.KEY, "cooking.icon")).icon(Material.BREWING_STAND).render((cache, guiHandler, player, guiInventory, itemStack, i) -> guiHandler.getCustomCache().getCacheRecipeView().getRecipe().map(customRecipe -> {
             if (customRecipe instanceof CustomRecipeBrewing recipeBrewing) {
@@ -73,9 +73,6 @@ public class ClusterRecipeView extends CCCluster {
         btnB.dummy("brewing.potion_amplifier").state(s -> s.key(new NamespacedKey(ClusterRecipeBook.KEY, "brewing.potion_amplifier")).icon(Material.IRON_SWORD).render((cache, guiHandler, player, inv, stack, i) -> guiHandler.getCustomCache().getCacheRecipeView().getRecipe().map(customRecipe -> CallbackButtonRender.UpdateResult.of(Placeholder.unparsed("value", String.valueOf(((CustomRecipeBrewing) customRecipe).getAmplifierChange())))).orElseGet(CallbackButtonRender.UpdateResult::of))).register();
         for (int i = 0; i < 37; i++) {
             registerButton(new ButtonContainerIngredient(customCrafting, i));
-        }
-        for (int i = 0; i < 45; i++) {
-            registerButton(new ButtonContainerRecipeBook(i));
         }
         //registerConditionDisplays();
     }

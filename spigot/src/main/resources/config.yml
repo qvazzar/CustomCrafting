@@ -133,6 +133,8 @@ recipe_book:
     autofill: true
   search:
     max-query-length: 64
+  # Optional search aliases by Bukkit material. Use a list of words or phrases for each material.
+  synonyms: {}
   limits:
     # Only favorites visible to the player count towards this limit.
     favorites: 90
@@ -140,6 +142,17 @@ recipe_book:
   navigation:
     max-depth: 32
     inventory-clicks: true
+    slots:
+      back: 45
+      home: 46
+      previous: 47
+      filter: 49
+      next: 51
+      search: 52
+    icons:
+      back: BARRIER
+      home: BOOK
+      search: COMPASS
   autofill:
     shift-click: true
     protect-special-items: true

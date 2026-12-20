@@ -22,10 +22,12 @@
 
 package me.wolfyscript.customcrafting.gui.recipebook;
 
-import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.configs.recipebook.Category;
+import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.gui.CCCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.recipes.*;
@@ -35,6 +37,7 @@ import me.wolfyscript.customcrafting.recipes.conditions.WeatherCondition;
 import me.wolfyscript.customcrafting.recipes.conditions.WorldTimeCondition;
 import me.wolfyscript.lib.net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
+import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
 import me.wolfyscript.utilities.api.inventory.gui.button.CallbackButtonRender;
 import me.wolfyscript.utilities.util.NamespacedKey;
@@ -42,19 +45,27 @@ import me.wolfyscript.utilities.util.inventory.PlayerHeadUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
-import java.util.ArrayList;
+import java.util.List;
 
 public class ClusterRecipeBook extends CCCluster {
 
     public static final String KEY = "recipe_book";
+    static final int CARDS_PER_PAGE = 45;
+    static final int INVENTORY_SIZE = 54;
 
     public static final NamespacedKey MAIN_MENU = new NamespacedKey(KEY, "main_menu");
     public static final NamespacedKey RECIPE_OVERVIEW = new NamespacedKey(KEY, "recipe_book");
     public static final NamespacedKey CATEGORY_OVERVIEW = new NamespacedKey(KEY, "category_overview");
+
+    static final NamespacedKey HOME = new NamespacedKey(KEY, "home");
+    static final NamespacedKey SEARCH = new NamespacedKey(KEY, "search");
+    static final NamespacedKey NO_RESULTS = new NamespacedKey(KEY, "no_results");
 
     public static final NamespacedKey BACK_TO_LIST = new NamespacedKey(KEY, "back_to_list");
     public static final NamespacedKey NEXT_PAGE = new NamespacedKey(KEY, "next_page");
@@ -96,55 +107,138 @@ public class ClusterRecipeBook extends CCCluster {
         });
     }
 
+    /** @since 4.19.1.4-ELY */
+    public static void openCurrent(GuiHandler<CCCache> handler) {
+        RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+        Player player = handler.getPlayer();
+        if (player == null) return;
+        book.replaceScreen(player.getOpenInventory().getTopInventory());
+        ButtonContainerIngredient.resetButtons(handler);
+        book.setPrepareRecipe(true);
+        ButtonContainerRecipeBook.resetButtons(handler);
+        List<?> history = handler.getHistory(handler.getInvAPI().getGuiCluster(KEY));
+        history.clear();
+        handler.openWindow(switch (book.getSection()) {
+            case MAIN -> MAIN_MENU;
+            case RECIPE -> RECIPE_OVERVIEW;
+            default -> CATEGORY_OVERVIEW;
+        });
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static void openHome(CustomCrafting plugin, GuiHandler<CCCache> handler) {
+        RecipeBookConfig config = plugin.getConfigHandler().getRecipeBookConfig();
+        handler.getCustomCache().getRecipeBookCache().home(config.getSortedCategories().size() == 1 ? config.getCategory(0) : null);
+        openCurrent(handler);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static void openItem(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source,
+                                ItemStack stack, boolean uses) {
+        if (stack == null || stack.isEmpty()) return;
+        ItemStack snapshot = stack.clone();
+        afterClick(plugin, handler, source, () -> {
+            if (uses && !canUse(plugin, handler.getPlayer())) return;
+            handler.getCustomCache().getRecipeBookCache().openLookup(snapshot, uses);
+            openCurrent(handler);
+        });
+    }
+
+    static void openDetail(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source,
+                           List<CustomRecipe<?>> recipes, int startPage) {
+        afterClick(plugin, handler, source, () -> {
+            handler.getCustomCache().getRecipeBookCache().openRecipe(recipes, startPage);
+            openCurrent(handler);
+        });
+    }
+
+    static void afterClick(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory source, Runnable action) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player player = handler.getPlayer();
+            if (player != null && source.equals(player.getOpenInventory().getTopInventory())
+                    && !handler.getCustomCache().getRecipeBookCache().isReplacedScreen(source)) action.run();
+        });
+    }
+
+    static boolean canUse(CustomCrafting plugin, Player player) {
+        return plugin.getConfigHandler().getConfig().isRecipeBookUsesEnabled()
+                && player.hasPermission("customcrafting.recipebook.uses");
+    }
+
+    static boolean canSearch(CustomCrafting plugin, Player player) {
+        return plugin.getConfigHandler().getConfig().isRecipeBookSearchEnabled()
+                && player.hasPermission("customcrafting.recipebook.search");
+    }
+
+    void listControls(GuiUpdate<CCCache> update, boolean previous, boolean next, boolean filter) {
+        update.setButton(layout.slot(BookControl.BACK), BACK_TO_LIST);
+        update.setButton(layout.slot(BookControl.HOME), HOME);
+        if (previous) update.setButton(layout.slot(BookControl.PREVIOUS), PREVIOUS_PAGE);
+        if (next) update.setButton(layout.slot(BookControl.NEXT), NEXT_PAGE);
+        if (filter) update.setButton(layout.slot(BookControl.FILTER), ITEM_CATEGORY);
+        if (canSearch(customCrafting, update.getPlayer())) update.setButton(layout.slot(BookControl.SEARCH), SEARCH);
+    }
+
+    private final BookControl.Layout layout = new BookControl.Layout();
+
     @Override
     public void onInit() {
         registerGuiWindow(new MenuRecipeOverview(this, customCrafting));
         registerGuiWindow(new MenuCategoryOverview(this, customCrafting));
         registerGuiWindow(new MenuMain(this, customCrafting));
         setEntry(MAIN_MENU);
+        layout.load(customCrafting.getConfigHandler().getConfig());
         var btnB = getButtonBuilder();
         registerButton(new ButtonCategoryItem(customCrafting));
-        btnB.action(NEXT_PAGE.getKey()).state(s -> s.icon(PlayerHeadUtils.getViaURL("c86185b1d519ade585f184c34f3f3e20bb641deb879e81378e4eaf209287")).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
+        btnB.action(NEXT_PAGE.getKey()).state(s -> s.icon(BookControl.NEXT.icon(customCrafting, PlayerHeadUtils.getViaURL("c86185b1d519ade585f184c34f3f3e20bb641deb879e81378e4eaf209287"))).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             ButtonContainerRecipeBook.resetButtons(guiHandler);
             var book = guiHandler.getCustomCache().getRecipeBookCache();
             book.setPage(book.getPage() + 1);
             return true;
         })).register();
-        btnB.action(PREVIOUS_PAGE.getKey()).state(s -> s.icon(PlayerHeadUtils.getViaURL("ad73cf66d31b83cd8b8644c15958c1b73c8d97323b801170c1d8864bb6a846d")).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
+        btnB.action(PREVIOUS_PAGE.getKey()).state(s -> s.icon(BookControl.PREVIOUS.icon(customCrafting, PlayerHeadUtils.getViaURL("ad73cf66d31b83cd8b8644c15958c1b73c8d97323b801170c1d8864bb6a846d"))).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             ButtonContainerRecipeBook.resetButtons(guiHandler);
             var book = guiHandler.getCustomCache().getRecipeBookCache();
             book.setPage(book.getPage() - 1);
             return true;
         })).register();
-        btnB.action(BACK_TO_LIST.getKey()).state(s -> s.icon(Material.BARRIER).action((cache, guiHandler, player, guiInventory, i, event) -> {
-            if (event instanceof InventoryClickEvent clickEvent) {
-                var book = cache.getRecipeBookCache();
-                ButtonContainerIngredient.resetButtons(guiHandler);
-                if (clickEvent.getClick().equals(ClickType.MIDDLE)) {
-                    leaveBook(customCrafting, guiHandler, guiInventory.inventory());
-                    return true;
-                } else if (clickEvent.isLeftClick()) {
-                    book.removePreviousResearchItem();
-                    if (book.getSubFolder() > 0) {
-                        StackReference item = book.getResearchItem();
-                        if (book.getSubFolderRecipes().isEmpty()) {
-                            book.setSubFolderRecipes(item, customCrafting.getRegistries().getRecipes().get(item));
+        btnB.action(BACK_TO_LIST.getKey()).state(s -> s.icon(BookControl.BACK.icon(customCrafting, new ItemStack(Material.BARRIER)))
+                .action((cache, handler, player, gui, i, event) -> {
+                    if (event instanceof InventoryClickEvent click) {
+                        if (click.getClick() == ClickType.MIDDLE) {
+                            leaveBook(customCrafting, handler, gui.inventory());
+                        } else if (click.getClick() == ClickType.LEFT) {
+                            afterClick(customCrafting, handler, gui.inventory(), () -> {
+                                if (cache.getRecipeBookCache().back()) openCurrent(handler);
+                                else leaveBook(customCrafting, handler, gui.inventory());
+                            });
                         }
-                        if (!book.getSubFolderRecipes().isEmpty()) {
-                            book.setPrepareRecipe(true);
-                            if (guiInventory.getWindow() instanceof MenuRecipeOverview menuRecipeOverview) {
-                                menuRecipeOverview.updateTitle(guiHandler, player, guiInventory);
-                            }
-                        }
-                        return true;
                     }
-                } else {
-                    book.setResearchItems(new ArrayList<>());
-                }
-                guiHandler.openPreviousWindow();
-            }
-            return true;
-        })).register();
+                    return true;
+                })).register();
+        btnB.action(HOME.getKey()).state(s -> s.icon(BookControl.HOME.icon(customCrafting, new ItemStack(Material.BOOK)))
+                .action((cache, handler, player, gui, i, event) -> {
+                    afterClick(customCrafting, handler, gui.inventory(), () -> openHome(customCrafting, handler));
+                    return true;
+                })).register();
+        btnB.action(SEARCH.getKey()).state(s -> s.icon(BookControl.SEARCH.icon(customCrafting, new ItemStack(Material.COMPASS)))
+                .action((cache, handler, player, gui, i, event) -> {
+                    afterClick(customCrafting, handler, gui.inventory(), () -> {
+                        if (!canSearch(customCrafting, player)) return;
+                        RecipeBookCache book = cache.getRecipeBookCache();
+                        Category category = book.getCategory();
+                        customCrafting.getRecipeSearchDialog().open(player, category, query -> {
+                            if (canSearch(customCrafting, player)) {
+                                book.openSearch(query);
+                                openCurrent(handler);
+                            }
+                        }, () -> {
+                            if (!gui.inventory().equals(player.getOpenInventory().getTopInventory())) openCurrent(handler);
+                        });
+                    });
+                    return true;
+                })).register();
+        btnB.dummy(NO_RESULTS.getKey()).state(s -> s.icon(Material.PAPER)).register();
         btnB.toggle(PERMISSION.getKey()).enabledState(s -> s.subKey("enabled").icon(Material.GREEN_CONCRETE).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> true)).disabledState(s -> s.subKey("disabled").icon(Material.RED_CONCRETE).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> true)).register();
 
         registerRecipeIcons(btnB);
@@ -152,7 +246,7 @@ public class ClusterRecipeBook extends CCCluster {
             registerButton(new ButtonContainerIngredient(customCrafting, i));
         }
         for (int i = 0; i < 45; i++) {
-            registerButton(new ButtonContainerRecipeBook(i));
+            registerButton(new ButtonContainerRecipeBook(customCrafting, i));
         }
         registerConditionDisplays(btnB);
     }

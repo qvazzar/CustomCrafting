@@ -44,6 +44,14 @@
     }
   },
   "recipe_book": {
+    "search_dialog": {
+      "title": "Rezepte suchen",
+      "result": "Name, Material oder Gegenstands-/Rezept-ID",
+      "ingredients": "Zutaten (durch Kommas getrennt)",
+      "category": "Kategorie",
+      "submit": "Suchen",
+      "cancel": "Abbrechen"
+    },
     "filter_navigation": [
       "&7[&aLinksklick&7] Nächste Kategorie",
       "&7[&aRechtsklick&7] Vorherige Kategorie"
@@ -2652,7 +2660,22 @@
       }
     },
     "recipe_book": {
+      "category_overview": {
+        "gui_name": "<category_name>",
+        "search_title": "Suchergebnisse",
+        "uses_title": "Rezepte mit diesem Gegenstand",
+        "obtaining_title": "Rezepte für diesen Gegenstand"
+      },
       "global_items": {
+        "home": {
+          "name": "<gold><b>Startseite</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>Rezepte suchen</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>Keine passenden Rezepte</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "&6&l» Weltzeit «",
@@ -2824,8 +2847,8 @@
         "back_to_list": {
           "name": "&7&lZurückkehren",
           "lore": [
-            "&7Linksklick &l»&r &eZum vorherigen Rezept zurückkehren",
-            "&7Rechtsklick &l»&r &eZur Rezeptliste zurückkehren"
+            "<green>Linksklick</green> <grey>»</grey> <yellow>Zurück</yellow>",
+            "<green>Mittelklick</green> <grey>»</grey> <yellow>Buch schließen</yellow>"
           ]
         }
       },
