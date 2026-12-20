@@ -4,6 +4,7 @@ import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.MainConfig;
+import me.wolfyscript.customcrafting.configs.customitem.EliteCraftingTableSettings;
 import me.wolfyscript.customcrafting.configs.recipebook.Category;
 import me.wolfyscript.customcrafting.configs.recipebook.CategoryFilter;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
@@ -32,6 +33,7 @@ import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.UnsafeValues;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -394,6 +396,15 @@ class ClusterRecipeBookTest {
             fixture.book.openPersonal(Section.HISTORY);
         }
         NamespacedKey grid = new NamespacedKey(EliteCraftingCluster.KEY, "crafting_grid4");
+        GuiWindow<CCCache> window = mock();
+        Permission gridPermission = mock();
+        EliteCraftingTableSettings settings = mock();
+        when(fixture.handler.getInvAPI().getGuiWindow(grid)).thenReturn(window);
+        when(window.getPermission()).thenReturn(gridPermission);
+        when(fixture.player.hasPermission(gridPermission)).thenReturn(true);
+        when(table.getSettings()).thenReturn(settings);
+        when(settings.isEnabled()).thenReturn(true);
+        when(session.workbench(plugin, fixture.player)).thenReturn(mock(Block.class));
         doAnswer(call -> {
             ClusterRecipeBook.closeBook(plugin, fixture.handler, fixture.screen);
             return null;

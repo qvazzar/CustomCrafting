@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 enum BookControl {
-    BACK(45), HOME(46), PREVIOUS(47), FAVORITES(48), FILTER(49), HISTORY(50), NEXT(51), SEARCH(52), CLEAR_HISTORY(53), FAVORITE_TOGGLE(8);
+    BACK(45), HOME(46), PREVIOUS(47), FAVORITES(48), FILTER(49), HISTORY(50), NEXT(51), SEARCH(52), CLEAR_HISTORY(53), FAVORITE_TOGGLE(8), AVAILABILITY(15), AUTOFILL(16);
 
     private final int defaultSlot;
     private final String key;
@@ -39,9 +39,8 @@ enum BookControl {
             Set<Integer> occupied = new HashSet<>();
             for (BookControl control : values()) {
                 int slot = config.getInt("recipe_book.navigation.slots." + control.key, control.defaultSlot);
-                if (control == FAVORITE_TOGGLE) {
-                    // These slots are outside the ingredient grid even for 6×6 Elite recipes.
-                    slots.put(control, slot >= 6 && slot <= 8 ? slot : control.defaultSlot);
+                if (control == FAVORITE_TOGGLE || control == AVAILABILITY || control == AUTOFILL) {
+                    slots.put(control, RecipeDetailControls.allows(control, slot) ? slot : control.defaultSlot);
                     continue;
                 }
                 if (slot < ClusterRecipeBook.CARDS_PER_PAGE || slot >= ClusterRecipeBook.INVENTORY_SIZE || !occupied.add(slot)) {

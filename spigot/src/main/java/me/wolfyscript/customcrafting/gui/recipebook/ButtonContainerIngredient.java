@@ -28,6 +28,9 @@ import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
+import me.wolfyscript.lib.net.kyori.adventure.platform.bukkit.BukkitComponentSerializer;
+import org.bukkit.inventory.meta.ItemMeta;
 import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.customcrafting.recipes.items.RecipeItemStack;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
@@ -54,10 +57,13 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     private static final String KEY = "ingredient.container_";
     private final CustomCrafting plugin;
+    private final int ingredient;
+    private final Map<GuiHandler<CCCache>, ItemStack> displayedItems = new WeakHashMap<>();
 
     ButtonContainerIngredient(CustomCrafting plugin, int slot) {
         super(key(slot), ButtonType.DUMMY);
         this.plugin = plugin;
+        this.ingredient = slot;
     }
 
     private final Map<GuiHandler<CCCache>, List<StackReference>> variantsMap = new WeakHashMap<>();
@@ -132,7 +138,7 @@ public class ButtonContainerIngredient extends Button<CCCache> {
         List<StackReference> variants = getVariantsMap(guiHandler);
         int timing = getTiming(guiHandler);
         if (timing < variants.size() && canView(player, variants.get(timing)) && canViewRecipe(guiHandler, inventory)) {
-            ItemStack displayed = click.getCurrentItem();
+            ItemStack displayed = displayedItems.get(guiHandler);
             ClusterRecipeBook.openItem(plugin, guiHandler, inventory.inventory(), displayed, click.getClick() == ClickType.RIGHT);
         }
         return true;
@@ -154,10 +160,11 @@ public class ButtonContainerIngredient extends Button<CCCache> {
                        Inventory inventory, ItemStack itemStack, int slot, boolean help) {
         List<StackReference> variants = getVariantsMap(handler);
         if (variants.isEmpty()) {
+            displayedItems.remove(handler);
             inventory.setItem(slot, ItemUtils.AIR);
             return;
         }
-        write(inventory, player, slot, variants.get(getTiming(handler)));
+        write(handler, player, guiInventory, inventory, slot, variants.get(getTiming(handler)));
         if (variants.size() > 1) {
             Inventory screen = guiInventory.inventory();
             tasks.put(handler, () -> {
@@ -168,16 +175,38 @@ public class ButtonContainerIngredient extends Button<CCCache> {
                 if (!(screen.getHolder() instanceof GUIInventoryHolder<?> holder) || holder.guiHandler() != handler
                         || !canViewRecipe(handler, guiInventory)) return true;
                 int variant = (getTiming(handler) + 1) % variants.size();
-                write(screen, online, slot, variants.get(variant));
+                write(handler, online, guiInventory, screen, slot, variants.get(variant));
                 setTiming(handler, variant);
                 return false;
             });
         }
     }
 
-    private void write(Inventory inventory, Player player, int slot, StackReference reference) {
+    private void write(GuiHandler<CCCache> handler, Player player, GUIInventory<CCCache> gui, Inventory inventory,
+                       int slot, StackReference reference) {
         ItemStack stack = canView(player, reference) ? reference.referencedStack() : null;
-        inventory.setItem(slot, stack == null ? ItemUtils.AIR : stack.clone());
+        if (stack == null || stack.isEmpty()) {
+            displayedItems.remove(handler);
+            inventory.setItem(slot, ItemUtils.AIR);
+            return;
+        }
+
+        displayedItems.put(handler, stack.clone());
+        ItemStack icon = stack.clone();
+        if (gui.getWindow() instanceof MenuRecipeOverview menu && menu.summary(handler) != null) {
+            IngredientAvailability.Status status = menu.summary(handler).slots().get(ingredient);
+            if (status != null) {
+                ItemMeta meta = icon.getItemMeta();
+                if (meta != null) {
+                    List<String> lore = meta.hasLore() ? new ArrayList<>(Objects.requireNonNull(meta.getLore())) : new ArrayList<>();
+                    lore.add(BukkitComponentSerializer.legacy().serialize(plugin.getApi().getLanguageAPI().getComponent(
+                            "recipe_book.ingredients." + status.name().toLowerCase(Locale.ROOT))));
+                    meta.setLore(lore);
+                    icon.setItemMeta(meta);
+                }
+            }
+        }
+        inventory.setItem(slot, icon);
     }
 
     public void setTiming(GuiHandler<CCCache> guiHandler, int timing) {
@@ -195,6 +224,7 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     public void removeVariants(GuiHandler<CCCache> guiHandler) {
         variantsMap.remove(guiHandler);
+        displayedItems.remove(guiHandler);
     }
 
     public void setVariants(GuiHandler<CCCache> guiHandler, RecipeItemStack recipeItemStack) {

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeDetailControlsTest {
 
@@ -27,6 +28,22 @@ class RecipeDetailControlsTest {
 
         for (int slot : Set.of(36, 37, 43, 44, 45, 46, 47, 53)) {
             assertFalse(navigation.contains(slot));
+        }
+    }
+
+    @Test
+    void ingredientControlsReserveSeparateSlotsOutsideRecipeItems() {
+        for (int slot : Set.of(15, 35)) {
+            assertTrue(RecipeDetailControls.allows(BookControl.AVAILABILITY, slot));
+            assertFalse(RecipeDetailControls.allows(BookControl.AUTOFILL, slot));
+        }
+        for (int slot : Set.of(16, 17, 33, 34)) {
+            assertTrue(RecipeDetailControls.allows(BookControl.AUTOFILL, slot));
+            assertFalse(RecipeDetailControls.allows(BookControl.AVAILABILITY, slot));
+        }
+        for (int slot : Set.of(8, 24, 25, 26, 45, 53)) {
+            assertFalse(RecipeDetailControls.allows(BookControl.AUTOFILL, slot));
+            assertFalse(RecipeDetailControls.allows(BookControl.AVAILABILITY, slot));
         }
     }
 

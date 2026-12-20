@@ -154,6 +154,10 @@ recipe_book:
       clear_history: 53
       # Recipe card controls can use slots 6-8, outside the ingredient grid.
       favorite_toggle: 8
+      # Keep the new controls outside ingredient and result slots.
+      # Availability supports 15 or 35. Autofill supports 16, 17, 33 or 34.
+      availability: 15
+      autofill: 16
     icons:
       back: BARRIER
       home: BOOK
@@ -162,6 +166,8 @@ recipe_book:
       history: CLOCK
       clear_history: LAVA_BUCKET
       favorite_toggle: NETHER_STAR
+      availability: PAPER
+      autofill: HOPPER
   autofill:
     shift-click: true
     protect-special-items: true

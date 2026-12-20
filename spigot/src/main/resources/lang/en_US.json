@@ -20,6 +20,19 @@
     }
   },
   "recipe_book": {
+    "ingredients": {
+      "available": "<green>Ingredient available</green>",
+      "missing": "<red>Ingredient missing</red>",
+      "optional": "<gray>Optional ingredient</gray>"
+    },
+    "autofill": {
+      "missing": "<red>You do not have enough ingredients for this recipe.</red>",
+      "space": "<red>Free storage space for the items in the crafting grid.</red>",
+      "protected": "<yellow>Autofill skipped protected items. Supply plain alternatives or use the items manually.</yellow>",
+      "conditions": "<red>The recipe requirements are no longer met.</red>",
+      "workbench": "<red>The original Elite workbench is no longer available.</red>",
+      "conflict": "<red>Autofill could not prepare the selected recipe. Your items were left in place.</red>"
+    },
     "clear_history_dialog": {
       "title": "Clear your crafting history?",
       "submit": "Clear history",
@@ -3342,6 +3355,19 @@
         },
         "clear_history": {
           "name": "<red><b>Clear crafting history</b></red>"
+        },
+        "availability": {
+          "name": "<gold><b>Ingredients</b></gold>",
+          "lore": [
+            "<gray>Available slots <green><available></green>/<required></gray>"
+          ]
+        },
+        "autofill": {
+          "name": "<gold><b>Autofill Elite workbench</b></gold>",
+          "lore": [
+            "<gray>Left click to fill one set.</gray>",
+            "<gray>Shift + left click to fill as many sets as possible when enabled.</gray>"
+          ]
         },
         "add_favorite": {
           "name": "<gold><b>Add to favorites</b></gold>"

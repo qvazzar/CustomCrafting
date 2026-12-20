@@ -99,6 +99,11 @@ abstract class CraftingWindow extends CCWindow {
             return true;
         }
 
+        if (table.getSession().hasPendingAutofill()) {
+            event.setCancelled(true);
+            return true;
+        }
+
         WorkbenchCollection grid = new WorkbenchCollection(gridSize, getGridX());
         int resultSlot = grid.resultSlot();
         if (table.awaitsGridUpdate(view.getTopInventory())) {

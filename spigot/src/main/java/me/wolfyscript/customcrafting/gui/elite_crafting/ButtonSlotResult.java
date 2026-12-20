@@ -28,6 +28,7 @@ import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.recipes.data.CraftingData;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
+import me.wolfyscript.customcrafting.utils.CraftManager;
 import me.wolfyscript.utilities.api.inventory.gui.button.ButtonState;
 import me.wolfyscript.utilities.api.inventory.gui.button.buttons.ItemInputButton;
 import org.bukkit.Material;
@@ -49,8 +50,21 @@ class ButtonSlotResult extends ItemInputButton<CCCache> {
                 }));
     }
 
+    static CraftingData preview(CustomCrafting plugin, CacheEliteCraftingTable table,
+                                Conditions.Data conditions, ItemStack[] matrix) {
+        return plugin.getCraftManager().previewCraftingMatrix(CraftManager.MatrixData.of(matrix), conditions,
+                RecipeType.Container.ELITE_CRAFTING,
+                table.isAdvancedCraftingRecipes() ? RecipeType.Container.CRAFTING : null).orElse(null);
+    }
+
     static void prepare(CustomCrafting customCrafting, CacheEliteCraftingTable table, Player player, InventoryView view) {
-        Block block = player.getTargetBlock(null, 8);
+        if (table.getSession().hasPendingAutofill()) return;
+        Block block = table.getSession().workbench(customCrafting, player);
+        if (block == null) {
+            customCrafting.getCraftManager().remove(player.getUniqueId());
+            table.setResult(null);
+            return;
+        }
         CraftingData recipe = customCrafting.getCraftManager().checkCraftingMatrix(
                 table.getContents(),
                 Conditions.Data.of(player).setBlock(block).setInventoryView(view).setEliteCraftingTableSettings(table.getSettings()),

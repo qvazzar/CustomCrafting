@@ -31,6 +31,8 @@ import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
 import me.wolfyscript.customcrafting.gui.CCCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
+import me.wolfyscript.customcrafting.gui.elite_crafting.EliteAutofill;
+import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
 import me.wolfyscript.customcrafting.recipes.*;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.conditions.PermissionCondition;
@@ -74,6 +76,8 @@ public class ClusterRecipeBook extends CCCluster {
     private static final NamespacedKey CLEAR_HISTORY = new NamespacedKey(KEY, "clear_history");
     private static final NamespacedKey ADD_FAVORITE = new NamespacedKey(KEY, "add_favorite");
     private static final NamespacedKey REMOVE_FAVORITE = new NamespacedKey(KEY, "remove_favorite");
+    private static final NamespacedKey AVAILABILITY = new NamespacedKey(KEY, "availability");
+    private static final NamespacedKey AUTOFILL = new NamespacedKey(KEY, "autofill");
     static final NamespacedKey NO_RESULTS = new NamespacedKey(KEY, "no_results");
 
     public static final NamespacedKey BACK_TO_LIST = new NamespacedKey(KEY, "back_to_list");
@@ -102,6 +106,7 @@ public class ClusterRecipeBook extends CCCluster {
     public ClusterRecipeBook(InventoryAPI<CCCache> inventoryAPI, CustomCrafting customCrafting) {
         super(inventoryAPI, KEY, customCrafting);
         this.personal = new PersonalRecipeBook(customCrafting);
+        this.autofill = new EliteAutofill(customCrafting);
     }
 
     static boolean interceptMiddleClick(CustomCrafting plugin, GuiHandler<CCCache> handler,
@@ -111,19 +116,25 @@ public class ClusterRecipeBook extends CCCluster {
         }
         event.setCancelled(true);
         Inventory screen = inventory.inventory();
-        afterClick(plugin, handler, screen, () -> leaveBook(handler, screen));
+        afterClick(plugin, handler, screen, () -> leaveBook(plugin, handler, screen));
         return true;
     }
 
-    private static void leaveBook(GuiHandler<CCCache> handler, Inventory screen) {
+    private static void leaveBook(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen) {
         CCCache cache = handler.getCustomCache();
         RecipeBookCache book = cache.getRecipeBookCache();
         CacheEliteCraftingTable table = book.getEliteCraftingTable();
         if (table != null && cache.getEliteWorkbench() == table && table.getSession().owns(screen)) {
+            if (!EliteCraftingCluster.canReturn(plugin, handler, table)) {
+                EliteAutofill.message(handler.getPlayer(), plugin, "workbench");
+                EliteCraftingCluster.finishBook(handler, screen);
+                handler.close();
+                return;
+            }
             book.home(null);
             book.replaceScreen(screen);
             resetButtons(handler);
-            handler.openWindow(new NamespacedKey(EliteCraftingCluster.KEY, "crafting_grid" + table.getCurrentGridSize()));
+            EliteCraftingCluster.openGrid(handler, table);
         } else {
             handler.close();
         }
@@ -131,7 +142,10 @@ public class ClusterRecipeBook extends CCCluster {
 
     static void closeBook(CustomCrafting plugin, GuiHandler<CCCache> handler, Inventory screen) {
         RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
-        if (book.isReplacedScreen(screen)) return;
+        if (book.isReplacedScreen(screen)) {
+            CacheEliteCraftingTable table = book.getEliteCraftingTable();
+            if (table == null || !table.getSession().hasPendingAutofill() || !table.getSession().owns(screen)) return;
+        }
         boolean keepLastOpen = !book.hasEliteCraftingTable()
                 && plugin.getConfigHandler().getConfig().isRecipeBookKeepLastOpen();
         EliteCraftingCluster.finishBook(handler, screen);
@@ -211,7 +225,7 @@ public class ClusterRecipeBook extends CCCluster {
                     && (book.getSection() != RecipeBookCache.Section.CATEGORY || book.getCategory() != homeCategory(plugin))) {
                 openHome(plugin, handler);
             } else {
-                leaveBook(handler, screen);
+                leaveBook(plugin, handler, screen);
             }
         });
     }
@@ -220,7 +234,7 @@ public class ClusterRecipeBook extends CCCluster {
         if (click == ClickType.LEFT) {
             goBack(plugin, handler, screen);
         } else if (click == ClickType.RIGHT) {
-            afterClick(plugin, handler, screen, () -> leaveBook(handler, screen));
+            afterClick(plugin, handler, screen, () -> leaveBook(plugin, handler, screen));
         }
     }
 
@@ -272,6 +286,42 @@ public class ClusterRecipeBook extends CCCluster {
         }
     }
 
+    void ingredientControls(GuiUpdate<CCCache> update, IngredientAvailability.Summary summary) {
+        if (summary != null) update.setButton(layout.slot(BookControl.AVAILABILITY), AVAILABILITY);
+        RecipeBookCache book = update.getGuiHandler().getCustomCache().getRecipeBookCache();
+        if (book.hasEliteCraftingTable() && autofill.canUse(update.getPlayer())) {
+            update.setButton(layout.slot(BookControl.AUTOFILL), AUTOFILL);
+        }
+    }
+
+    private void registerIngredientControls(ButtonBuilder<CCCache> builder) {
+        builder.action(AVAILABILITY.getKey()).state(state -> state
+                .icon(BookControl.AVAILABILITY.icon(customCrafting, new ItemStack(Material.PAPER)))
+                .action((cache, handler, player, gui, slot, event) -> true)
+                .render((cache, handler, player, gui, item, slot) -> {
+                    IngredientAvailability.Summary summary = ((MenuRecipeOverview) gui.getWindow()).summary(handler);
+                    return CallbackButtonRender.UpdateResult.of(
+                            Placeholder.unparsed("available", Integer.toString(summary == null ? 0 : summary.available())),
+                            Placeholder.unparsed("required", Integer.toString(summary == null ? 0 : summary.required())));
+                })).register();
+        builder.action(AUTOFILL.getKey()).state(state -> state
+                .icon(BookControl.AUTOFILL.icon(customCrafting, new ItemStack(Material.HOPPER)))
+                .action((cache, handler, player, gui, slot, event) -> {
+                    if (event instanceof InventoryClickEvent click
+                            && (click.getClick() == ClickType.LEFT || click.getClick() == ClickType.SHIFT_LEFT)) {
+                        RecipeBookCache book = cache.getRecipeBookCache();
+                        CustomRecipe<?> recipe = book.getCurrentRecipe();
+                        afterClick(customCrafting, handler, gui.inventory(), () -> {
+                            if (book.getCurrentRecipe() == recipe) {
+                                autofill.request(handler, gui.inventory(), recipe, click.getClick() == ClickType.SHIFT_LEFT);
+                            }
+                        });
+                    }
+                    return true;
+                })).register();
+    }
+
+    private final EliteAutofill autofill;
     private final BookControl.Layout layout = new BookControl.Layout();
     private final PersonalRecipeBook personal;
 
@@ -287,6 +337,7 @@ public class ClusterRecipeBook extends CCCluster {
         setEntry(MAIN_MENU);
         layout.load(customCrafting.getConfigHandler().getConfig());
         var btnB = getButtonBuilder();
+        registerIngredientControls(btnB);
         registerButton(new ButtonCategoryItem(customCrafting));
         btnB.action(NEXT_PAGE.getKey()).state(s -> s.icon(BookControl.NEXT.icon(customCrafting, PlayerHeadUtils.getViaURL("c86185b1d519ade585f184c34f3f3e20bb641deb879e81378e4eaf209287"))).action((cache, guiHandler, player, guiInventory, i, inventoryInteractEvent) -> {
             ButtonContainerRecipeBook.resetButtons(guiHandler);

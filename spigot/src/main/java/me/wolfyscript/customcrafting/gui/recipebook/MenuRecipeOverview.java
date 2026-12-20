@@ -27,6 +27,8 @@ import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
+import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
 import me.wolfyscript.customcrafting.gui.CCWindow;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
@@ -49,10 +51,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 public class MenuRecipeOverview extends CCWindow {
@@ -61,6 +66,29 @@ public class MenuRecipeOverview extends CCWindow {
     private static final String PREVIOUS_RECIPE = "previous_recipe";
     private final BukkitTask ingredientTask;
     private final ClusterRecipeBook cluster;
+    private final Map<GuiHandler<CCCache>, IngredientAvailability.Summary> summaries = new WeakHashMap<>();
+
+    IngredientAvailability.Summary summary(GuiHandler<CCCache> handler) {
+        return summaries.get(handler);
+    }
+
+    private IngredientAvailability.Summary updateSummary(GuiHandler<CCCache> handler, Player player, CustomRecipe<?> recipe) {
+        var config = customCrafting.getConfigHandler().getConfig();
+        if (!config.isRecipeBookMissingIngredientsEnabled() || !player.hasPermission("customcrafting.recipebook.missing_ingredients")) {
+            summaries.remove(handler);
+            return null;
+        }
+        CacheEliteCraftingTable table = handler.getCustomCache().getRecipeBookCache().getEliteCraftingTable();
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        if (table != null && table.getContents() != null) {
+            ItemStack[] restored = IngredientAvailability.restore(storage, table.getContents(), player.getInventory().getMaxStackSize());
+            if (restored != null) storage = restored;
+        }
+        IngredientAvailability.Summary summary = new IngredientAvailability(player, recipe, config.isRecipeBookAutofillProtectSpecialItems())
+                .summarize(recipe, storage);
+        summaries.put(handler, summary);
+        return summary;
+    }
 
     MenuRecipeOverview(ClusterRecipeBook cluster, CustomCrafting customCrafting) {
         super(cluster, ClusterRecipeBook.RECIPE_OVERVIEW.getKey(), 54, customCrafting);
@@ -157,6 +185,7 @@ public class MenuRecipeOverview extends CCWindow {
         }
         List<CustomRecipe<?>> recipes = book.getVisibleDetails(player);
         if (recipes.isEmpty()) {
+            summaries.remove(handler);
             ButtonContainerIngredient.resetButtons(event.getGuiHandler());
             book.setPrepareRecipe(true);
             event.setButton(22, ClusterRecipeBook.NO_RESULTS);
@@ -177,6 +206,7 @@ public class MenuRecipeOverview extends CCWindow {
         }
         recipe.renderMenu(this, event);
         cluster.favoriteControl(event, recipe);
+        cluster.ingredientControls(event, updateSummary(handler, player, recipe));
         RecipeDetailControls controls = recipe instanceof CustomRecipeCauldron ? RecipeDetailControls.CAULDRON
                 : RecipeType.Container.ELITE_CRAFTING.isInstance(recipe) ? RecipeDetailControls.ELITE : RecipeDetailControls.STANDARD;
         event.setButton(controls.back(), ClusterRecipeBook.BACK_TO_LIST);
