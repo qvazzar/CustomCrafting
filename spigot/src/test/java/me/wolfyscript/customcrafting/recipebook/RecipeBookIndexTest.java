@@ -1,14 +1,19 @@
 package me.wolfyscript.customcrafting.recipebook;
 
+import com.wolfyscript.utilities.bukkit.world.items.reference.BukkitStackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
 import me.wolfyscript.customcrafting.recipes.items.Ingredient;
+import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -134,6 +141,65 @@ class RecipeBookIndexTest {
         assertTrue(items.matches(player, stack(Material.LINGERING_POTION), true, true));
         assertFalse(items.matches(player, splash, false, true));
         assertFalse(items.matches(player, stack(Material.BLAZE_POWDER), true, true));
+    }
+
+    @Test
+    void matches_customHeadDoesNotMatchBareMaterialWhenRecipeAllowsVanillaInputs() {
+        Player player = mock(Player.class);
+        ItemStack plainHead = stack(Material.PLAYER_HEAD);
+        ItemStack customHead = stack(Material.PLAYER_HEAD);
+        when(customHead.hasItemMeta()).thenReturn(true);
+        StackReference material = bukkitReference(plainHead);
+        StackReference custom = bukkitReference(customHead);
+        when(material.matches(plainHead, false, true)).thenReturn(true);
+        when(material.matches(customHead, false, true)).thenReturn(true);
+        when(material.matches(customHead, true, true)).thenReturn(true);
+        when(custom.matches(customHead, true, true)).thenReturn(true);
+        RecipeBookIndex.RecipeItems vanilla = new RecipeBookIndex.RecipeItems(List.of(material), List.of(material), false, false);
+        RecipeBookIndex.RecipeItems customRecipe = new RecipeBookIndex.RecipeItems(List.of(custom), List.of(custom), false, false);
+
+        assertTrue(vanilla.matches(player, plainHead, true, false));
+        assertFalse(vanilla.matches(player, customHead, true, false));
+        assertFalse(vanilla.matches(player, customHead, false, false));
+        assertTrue(customRecipe.matches(player, customHead, true, false));
+        assertTrue(customRecipe.matches(player, customHead, false, false));
+        verify(material, never()).matches(customHead, false, true);
+        verify(material, never()).matches(customHead, true, true);
+    }
+
+    @Test
+    void matches_implicitPotionAllowsBasePotionMetadataButRejectsPdc() {
+        RecipeBookIndex.RecipeItems items = new RecipeBookIndex.RecipeItems(List.of(), List.of(), true, true);
+        Player player = mock(Player.class);
+        ItemStack potion = stack(Material.POTION);
+        PotionMeta meta = mock(PotionMeta.class);
+        PersistentDataContainer pdc = mock(PersistentDataContainer.class);
+        ItemStack copy = stack(Material.POTION);
+        when(potion.hasItemMeta()).thenReturn(true);
+        when(potion.getItemMeta()).thenReturn(meta);
+        when(potion.clone()).thenReturn(copy);
+        when(meta.getPersistentDataContainer()).thenReturn(pdc);
+        when(copy.setItemMeta(meta)).thenReturn(true);
+
+        when(pdc.isEmpty()).thenReturn(true);
+        assertTrue(items.matches(player, potion, true, true));
+        assertTrue(items.matches(player, potion, false, true));
+
+        when(pdc.isEmpty()).thenReturn(false);
+        assertFalse(items.matches(player, potion, true, false));
+        assertFalse(items.matches(player, potion, false, false));
+    }
+
+    private static StackReference bukkitReference(ItemStack stack) {
+        StackReference reference = mock(StackReference.class);
+        BukkitStackIdentifier identifier;
+        NamespacedKey key = new NamespacedKey("wolfyutilities", "bukkit");
+        try (MockedStatic<NamespacedKey> names = mockStatic(NamespacedKey.class)) {
+            names.when(() -> NamespacedKey.wolfyutilties("bukkit")).thenReturn(key);
+            identifier = new BukkitStackIdentifier(stack);
+        }
+        when(reference.identifier()).thenReturn(Optional.of(identifier));
+        return reference;
     }
 
     private static Ingredient ingredient(StackReference... choices) {

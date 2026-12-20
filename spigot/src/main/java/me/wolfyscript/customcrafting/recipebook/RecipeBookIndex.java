@@ -34,6 +34,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -178,7 +179,7 @@ public final class RecipeBookIndex {
     }
 
     private boolean matchesTerms(List<StackReference> choices, boolean anyPotion, Player player, String query) {
-        return choices.stream().filter(reference -> permitted(reference, player))
+        return choices.stream().filter(reference -> canViewItem(reference, player))
                 .anyMatch(reference -> searchTerms.computeIfAbsent(reference, this::describe).stream().anyMatch(term -> term.contains(query)))
                 || (anyPotion && POTION_BASES.stream().flatMap(material -> materialTerms(material))
                     .anyMatch(term -> RecipeQuery.normalize(term).contains(query)));
@@ -239,7 +240,8 @@ public final class RecipeBookIndex {
         }
     }
 
-    private static boolean permitted(StackReference reference, Player player) {
+    /** @since 4.19.1.4-ELY */
+    public static boolean canViewItem(StackReference reference, Player player) {
         return identifier(reference).filter(identifier -> identifier.permission().map(player::hasPermission).orElse(true)).isPresent();
     }
 
@@ -313,6 +315,21 @@ public final class RecipeBookIndex {
         return main;
     }
 
+    private static boolean isBareMaterial(StackReference reference) {
+        return identifier(reference).orElse(null) instanceof BukkitStackIdentifier bukkit
+                && bukkit.stack() != null && !bukkit.stack().hasItemMeta();
+    }
+
+    private static boolean isVanillaPotion(ItemStack item) {
+        if (!POTION_BASES.contains(item.getType())) return false;
+        if (!item.hasItemMeta()) return true;
+        if (!(item.getItemMeta() instanceof PotionMeta potion) || !potion.getPersistentDataContainer().isEmpty()) return false;
+        // A brewed vanilla potion has base potion data but no additional item metadata.
+        ItemStack copy = item.clone();
+        potion.setBasePotionType(null);
+        return copy.setItemMeta(potion) && !copy.hasItemMeta();
+    }
+
     record RecipeItems(List<StackReference> inputs, List<StackReference> outputs, boolean anyPotionInput, boolean anyPotionOutput) {
 
         static RecipeItems of(CustomRecipe<?> recipe) {
@@ -324,13 +341,17 @@ public final class RecipeBookIndex {
         boolean matches(Player player, ItemStack item, boolean uses, boolean exactInput) {
             List<StackReference> references = uses ? inputs : outputs;
             boolean implicitPotions = uses ? anyPotionInput : anyPotionOutput;
-            return (implicitPotions && POTION_BASES.contains(item.getType())) || references.stream()
-                    .filter(reference -> permitted(reference, player))
-                    .anyMatch(reference -> reference.matches(item, !uses || exactInput, true));
+            boolean vanillaPotion = isVanillaPotion(item);
+            boolean customized = item.hasItemMeta() && !vanillaPotion;
+            boolean exact = !uses || exactInput || customized;
+            return (implicitPotions && vanillaPotion) || references.stream()
+                    .filter(reference -> canViewItem(reference, player))
+                    .filter(reference -> !customized || !isBareMaterial(reference))
+                    .anyMatch(reference -> reference.matches(item, exact, true));
         }
 
         boolean hasVisibleOutput(Player player) {
-            return anyPotionOutput || outputs.isEmpty() || outputs.stream().anyMatch(reference -> permitted(reference, player));
+            return anyPotionOutput || outputs.isEmpty() || outputs.stream().anyMatch(reference -> canViewItem(reference, player));
         }
     }
 

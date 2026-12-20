@@ -39,6 +39,7 @@ import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 import org.jetbrains.annotations.Nullable;
 
@@ -94,6 +95,11 @@ public class MenuSingleRecipe extends CCWindow {
         } else {
             update.setButton(22, ClusterRecipeBook.NO_RESULTS);
         }
+    }
+
+    @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        return ClusterRecipeBook.interceptMiddleClick(customCrafting, handler, inventory, event);
     }
 
     @Override

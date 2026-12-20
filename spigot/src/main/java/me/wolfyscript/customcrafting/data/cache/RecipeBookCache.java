@@ -36,10 +36,12 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.IntSupplier;
 
 public class RecipeBookCache {
 
     private final CustomCrafting customCrafting;
+    private final IntSupplier maxNavigationDepth;
     private CacheEliteCraftingTable eliteCraftingTable;
     private Category category;
     private CategoryFilter categoryFilter;
@@ -58,6 +60,7 @@ public class RecipeBookCache {
     private CustomRecipe<?> detailSelection;
     private CustomRecipe<?> preparedRecipe;
     private Inventory replacedScreen;
+    private long navigationRevision;
 
     /** @since 4.19.1.4-ELY */
     public enum Section {
@@ -70,7 +73,12 @@ public class RecipeBookCache {
     }
 
     public RecipeBookCache(CustomCrafting customCrafting) {
+        this(customCrafting, () -> customCrafting.getConfigHandler().getConfig().getRecipeBookNavigationMaxDepth());
+    }
+
+    RecipeBookCache(CustomCrafting customCrafting, IntSupplier maxNavigationDepth) {
         this.customCrafting = customCrafting;
+        this.maxNavigationDepth = maxNavigationDepth;
         this.page = 0;
         this.subFolderPage = 0;
         this.category = null;
@@ -104,7 +112,10 @@ public class RecipeBookCache {
     }
 
     public void setEliteCraftingTable(CacheEliteCraftingTable eliteCraftingTable) {
-        this.eliteCraftingTable = eliteCraftingTable;
+        if (this.eliteCraftingTable != eliteCraftingTable) {
+            resetIndexedData();
+            this.eliteCraftingTable = eliteCraftingTable;
+        }
     }
 
     public boolean hasEliteCraftingTable() {
@@ -137,6 +148,11 @@ public class RecipeBookCache {
     }
 
     /** @since 4.19.1.4-ELY */
+    public Optional<CategoryFilter> getSearchFilter() {
+        return Optional.ofNullable(categoryFilter);
+    }
+
+    /** @since 4.19.1.4-ELY */
     public void replaceScreen(Inventory screen) {
         replacedScreen = screen;
     }
@@ -144,6 +160,11 @@ public class RecipeBookCache {
     /** @since 4.19.1.4-ELY */
     public boolean isReplacedScreen(Inventory screen) {
         return screen.equals(replacedScreen);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public long getNavigationRevision() {
+        return navigationRevision;
     }
 
     /** @since 4.19.1.4-ELY */
@@ -164,6 +185,7 @@ public class RecipeBookCache {
     /** @since 4.19.1.4-ELY */
     public void home(Category onlyCategory) {
         navigation.clear();
+        clearLegacyLookup();
         restore(new BookPage(onlyCategory == null ? Section.MAIN : Section.CATEGORY,
                 onlyCategory, null, 0, null, null, null, null, 0));
     }
@@ -175,8 +197,8 @@ public class RecipeBookCache {
 
     /** @since 4.19.1.4-ELY */
     public void openSearch(RecipeQuery search) {
-        navigate(new BookPage(Section.SEARCH, category, category == null ? null : getCategoryFilter().orElse(null),
-                0, search, null, null, null, 0));
+        clearLegacyLookup();
+        navigate(new BookPage(Section.SEARCH, category, null, 0, search, null, null, null, 0));
     }
 
     /** @since 4.19.1.4-ELY */
@@ -200,11 +222,12 @@ public class RecipeBookCache {
 
     private void navigate(BookPage target) {
         navigation.push(new BookPage(section, category, categoryFilter, page, query, lookupItem, detailRecipes,
-                detailSelection, subFolderPage), customCrafting.getConfigHandler().getConfig().getRecipeBookNavigationMaxDepth());
+                detailSelection, subFolderPage), maxNavigationDepth.getAsInt());
         restore(target);
     }
 
     private void restore(BookPage restored) {
+        navigationRevision++;
         section = restored.section();
         category = restored.category();
         categoryFilter = restored.filter();
@@ -274,10 +297,31 @@ public class RecipeBookCache {
      * Drops navigation states and recipe lists tied to the previous index.
      */
     public void resetIndexedData() {
-        cachedSubFolderRecipes.clear();
         replacedScreen = null;
-        researchItems = new ArrayList<>();
         home(null);
+    }
+
+    private void clearLegacyLookup() {
+        cachedSubFolderRecipes = new HashMap<>();
+        researchItems = new ArrayList<>();
+    }
+
+    /**
+     * Ends navigation and optionally keeps the last ordinary recipe card for the next open.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public void close(Inventory screen, boolean keepLastOpen) {
+        BookPage lastRecipe = keepLastOpen && !hasEliteCraftingTable() && section == Section.RECIPE
+                && detailRecipes != null
+                ? new BookPage(Section.RECIPE, null, null, 0, null, null, detailRecipes, detailSelection, subFolderPage)
+                : null;
+        setEliteCraftingTable(null);
+        home(null);
+        if (lastRecipe != null) {
+            restore(lastRecipe);
+        }
+        replaceScreen(screen);
     }
 
     public List<StackReference> getResearchItems() {

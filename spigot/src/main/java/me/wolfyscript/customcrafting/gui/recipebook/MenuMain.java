@@ -27,11 +27,11 @@ import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.gui.CCWindow;
-import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 
 import java.util.List;
@@ -89,8 +89,13 @@ class MenuMain extends CCWindow {
     }
 
     @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        return ClusterRecipeBook.interceptMiddleClick(customCrafting, handler, inventory, event);
+    }
+
+    @Override
     public boolean onClose(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryView view) {
-        EliteCraftingCluster.finishBook(handler, view.getTopInventory());
+        ClusterRecipeBook.closeBook(customCrafting, handler, view.getTopInventory());
         return super.onClose(handler, inventory, view);
     }
 }

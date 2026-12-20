@@ -31,7 +31,6 @@ import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
 import me.wolfyscript.customcrafting.gui.CCWindow;
-import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.lib.net.kyori.adventure.platform.bukkit.BukkitComponentSerializer;
@@ -42,6 +41,7 @@ import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
@@ -135,7 +135,8 @@ public class MenuCategoryOverview extends CCWindow {
         }
         List<CustomRecipe<?>> matches = switch (book.getSection()) {
             case SEARCH -> ClusterRecipeBook.canSearch(customCrafting, player)
-                    ? customCrafting.getRecipeBookIndex().search(player, book.getQuery(), category, filter, table) : List.of();
+                    ? customCrafting.getRecipeBookIndex().search(player, book.getQuery(), category, book.getSearchFilter().orElse(null), table)
+                    : List.of();
             case USES -> ClusterRecipeBook.canUse(customCrafting, player)
                     ? customCrafting.getRecipeBookIndex().lookup(player, book.getLookupItem(), true, table) : List.of();
             case OBTAINING -> customCrafting.getRecipeBookIndex().lookup(player, book.getLookupItem(), false, table);
@@ -145,9 +146,13 @@ public class MenuCategoryOverview extends CCWindow {
     }
 
     @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        return ClusterRecipeBook.interceptMiddleClick(customCrafting, handler, inventory, event);
+    }
+
+    @Override
     public boolean onClose(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryView view) {
-        ButtonContainerRecipeBook.resetButtons(handler);
-        EliteCraftingCluster.finishBook(handler, view.getTopInventory());
+        ClusterRecipeBook.closeBook(customCrafting, handler, view.getTopInventory());
         return super.onClose(handler, inventory, view);
     }
 }

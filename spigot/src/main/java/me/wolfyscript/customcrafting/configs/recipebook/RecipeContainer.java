@@ -22,10 +22,10 @@
 
 package me.wolfyscript.customcrafting.configs.recipebook;
 
-import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.utilities.util.NamespacedKey;
@@ -141,12 +141,31 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
 
     /** @since 4.19.1.4-ELY */
     public static List<ItemStack> displayItems(CustomRecipe<?> recipe, Player player) {
-        return recipe.recipeBookStacks().stream()
-                .filter(reference -> reference.identifier().flatMap(StackIdentifier::permission).map(player::hasPermission).orElse(true))
-                .map(StackReference::referencedStack)
-                .filter(stack -> stack != null && !stack.isEmpty())
-                .distinct()
-                .toList();
+        return displayResults(recipe, player).stream().map(DisplayResult::stack).toList();
+    }
+
+    /**
+     * Binds each displayed stack to the recipe result that produced it.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public static List<DisplayResult> displayResults(CustomRecipe<?> recipe, Player player) {
+        Map<ItemStack, DisplayResult> results = new LinkedHashMap<>();
+        for (StackReference reference : recipe.recipeBookStacks()) {
+            if (!RecipeBookIndex.canViewItem(reference, player)) continue;
+            ItemStack stack = reference.referencedStack();
+            if (stack != null && !stack.isEmpty()) {
+                results.putIfAbsent(stack, new DisplayResult(reference, stack));
+            }
+        }
+        return List.copyOf(results.values());
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public record DisplayResult(StackReference reference, ItemStack stack) {
+        public boolean canView(Player player) {
+            return RecipeBookIndex.canViewItem(reference, player);
+        }
     }
 
     @Override

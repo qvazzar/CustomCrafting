@@ -1,11 +1,21 @@
 package me.wolfyscript.customcrafting.recipebook;
 
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class RecipeSearchSessionsTest {
 
@@ -40,5 +50,23 @@ class RecipeSearchSessionsTest {
         assertEquals("search", sessions.invalidate(player));
         assertNull(sessions.consume(player, entry));
         assertNull(sessions.get(player));
+    }
+
+    @Test
+    void textInput_usesConsistentWidthAndEmptyInitialValueForAllFields() {
+        for (String key : new String[]{"result", "ingredients", "category"}) {
+            Component label = Component.text(key);
+            TextDialogInput.Builder builder = mock(TextDialogInput.Builder.class, RETURNS_SELF);
+            TextDialogInput input = mock(TextDialogInput.class);
+            when(builder.build()).thenReturn(input);
+            try (MockedStatic<DialogInput> dialog = mockStatic(DialogInput.class)) {
+                dialog.when(() -> DialogInput.text(key, label)).thenReturn(builder);
+
+                assertSame(input, RecipeSearchDialog.textInput(key, label, 64));
+                verify(builder).width(RecipeSearchDialog.INPUT_WIDTH);
+                verify(builder).initial("");
+                verify(builder).maxLength(64);
+            }
+        }
     }
 }

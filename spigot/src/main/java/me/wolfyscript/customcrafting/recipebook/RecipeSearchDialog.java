@@ -52,6 +52,7 @@ public final class RecipeSearchDialog implements Listener {
     private static final String RESULT = "result";
     private static final String INGREDIENTS = "ingredients";
     private static final String CATEGORY = "category";
+    static final int INPUT_WIDTH = 300;
 
     private final CustomCrafting plugin;
     private final RecipeSearchSessions<Session> sessions = new RecipeSearchSessions<>();
@@ -88,7 +89,8 @@ public final class RecipeSearchDialog implements Listener {
         }
 
         UUID playerId = player.getUniqueId();
-        UUID token = sessions.open(playerId, new Session(handler, window, source, category == null, submit, cancel));
+        long revision = handler.getCustomCache().getRecipeBookCache().getNavigationRevision();
+        UUID token = sessions.open(playerId, new Session(handler, window, source, revision, category == null, submit, cancel));
         try {
             ActionButton confirm = action("submit", callback(this, playerId, token, true));
             ActionButton dismiss = action("cancel", callback(this, playerId, token, false));
@@ -144,7 +146,7 @@ public final class RecipeSearchDialog implements Listener {
             if (eliteScreen || isBookScreen(top, handler)) {
                 handler.close();
             }
-            cache.getRecipeBookCache().resetIndexedData();
+            ClusterRecipeBook.resetSession(handler);
         }
     }
 
@@ -168,7 +170,14 @@ public final class RecipeSearchDialog implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     private void onQuit(PlayerQuitEvent event) {
-        invalidate(event.getPlayer());
+        Player player = event.getPlayer();
+        invalidate(player);
+        InventoryAPI<CCCache> inventoryAPI = plugin.getApi().getInventoryAPI(CCCache.class);
+        if (inventoryAPI.hasGuiHandler(player)) {
+            GuiHandler<CCCache> handler = inventoryAPI.getGuiHandler(player);
+            EliteCraftingCluster.finish(handler.getCustomCache(), player);
+            ClusterRecipeBook.resetSession(handler);
+        }
     }
 
     private void invalidate(Player player) {
@@ -186,7 +195,8 @@ public final class RecipeSearchDialog implements Listener {
         InventoryAPI<CCCache> inventoryAPI = plugin.getApi().getInventoryAPI(CCCache.class);
         if (!inventoryAPI.hasGuiHandler(player) || inventoryAPI.getGuiHandler(player) != session.handler()
                 || session.handler().getWindow() != session.window() || !player.hasPermission(session.window().getPermission())
-                || !session.source().equals(player.getOpenInventory().getTopInventory())) {
+                || !session.source().equals(player.getOpenInventory().getTopInventory())
+                || session.handler().getCustomCache().getRecipeBookCache().getNavigationRevision() != session.revision()) {
             return;
         }
 
@@ -212,7 +222,11 @@ public final class RecipeSearchDialog implements Listener {
     }
 
     private DialogInput input(String key, int maxLength) {
-        return DialogInput.text(key, label(key)).initial("").maxLength(maxLength).build();
+        return textInput(key, label(key), maxLength);
+    }
+
+    static DialogInput textInput(String key, Component label, int maxLength) {
+        return DialogInput.text(key, label).width(INPUT_WIDTH).initial("").maxLength(maxLength).build();
     }
 
     private ActionButton action(String key, DialogActionCallback callback) {
@@ -234,7 +248,7 @@ public final class RecipeSearchDialog implements Listener {
         return value.substring(0, Math.min(value.length(), limit)).strip();
     }
 
-    private record Session(GuiHandler<CCCache> handler, GuiWindow<CCCache> window, Inventory source,
+    private record Session(GuiHandler<CCCache> handler, GuiWindow<CCCache> window, Inventory source, long revision,
                            boolean categoryInput, Consumer<RecipeQuery> submit, Runnable cancel) {
     }
 }

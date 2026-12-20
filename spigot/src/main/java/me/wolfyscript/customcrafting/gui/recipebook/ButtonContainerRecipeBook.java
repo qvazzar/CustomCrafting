@@ -97,22 +97,20 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
     public boolean execute(GuiHandler<CCCache> handler, Player player, GUIInventory<CCCache> inventory,
                            int slot, InventoryInteractEvent event) {
         Card card = cards.get(handler);
-        if (card == null || !inventory.inventory().equals(card.screen)
+        if (card == null || card.slot != slot || !inventory.inventory().equals(card.screen)
                 || !(event instanceof InventoryClickEvent click)) return true;
         List<CustomRecipe<?>> recipes = card.recipes.stream()
                 .filter(recipe -> plugin.getRecipeBookIndex().visible(player, recipe, PlayerUtil.getRecipeBookContext(handler)))
                 .toList();
         Display displayed = card.displays.get(card.variant);
-        if (!recipes.contains(displayed.recipe())) return true;
+        int selected = recipes.indexOf(displayed.recipe());
+        if (selected < 0 || !displayed.canView(player)) return true;
         ItemStack clicked = click.getCurrentItem();
         if (clicked == null || clicked.isEmpty()) return true;
-        boolean accessible = displayed.stack() == null || displayed.stack().equals(clicked)
-                && RecipeContainer.displayItems(displayed.recipe(), player).contains(displayed.stack());
-        if (!accessible) return true;
         if (click.getClick() == ClickType.LEFT) {
-            ClusterRecipeBook.openDetail(plugin, handler, inventory.inventory(), recipes, recipes.indexOf(displayed.recipe()));
-        } else if (click.getClick() == ClickType.RIGHT && displayed.stack() != null) {
-            ClusterRecipeBook.openItem(plugin, handler, inventory.inventory(), clicked, true);
+            ClusterRecipeBook.openDetail(plugin, handler, inventory.inventory(), recipes, selected);
+        } else if (click.getClick() == ClickType.RIGHT && displayed.result() != null) {
+            ClusterRecipeBook.openItem(plugin, handler, inventory.inventory(), displayed.result().stack(), true);
         }
         return true;
     }
@@ -128,18 +126,18 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
     }
 
     private void write(Inventory inventory, Card card) {
-        ItemStack stack = card.displays.get(card.variant).stack();
-        inventory.setItem(card.slot, stack == null ? new ItemStack(Material.STONE) : stack.clone());
+        RecipeContainer.DisplayResult result = card.displays.get(card.variant).result();
+        inventory.setItem(card.slot, result == null ? new ItemStack(Material.STONE) : result.stack().clone());
     }
 
     void setRecipes(GuiHandler<CCCache> handler, List<CustomRecipe<?>> recipes, Player player) {
         List<Display> displays = new ArrayList<>();
         for (CustomRecipe<?> recipe : recipes) {
-            List<ItemStack> results = RecipeContainer.displayItems(recipe, player);
+            List<RecipeContainer.DisplayResult> results = RecipeContainer.displayResults(recipe, player);
             if (results.isEmpty()) {
                 displays.add(new Display(recipe, null));
             } else {
-                results.forEach(stack -> displays.add(new Display(recipe, stack)));
+                results.forEach(result -> displays.add(new Display(recipe, result)));
             }
         }
         Card previous = cards.get(handler);
@@ -161,7 +159,7 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
                 card.variant = (card.variant + 1) % card.displays.size();
                 Display display = card.displays.get(card.variant);
                 if (plugin.getRecipeBookIndex().visible(player, display.recipe(), PlayerUtil.getRecipeBookContext(handler))
-                        && (display.stack() == null || RecipeContainer.displayItems(display.recipe(), player).contains(display.stack()))) {
+                        && display.canView(player)) {
                     write(inventory, card);
                 } else {
                     inventory.setItem(card.slot, null);
@@ -171,7 +169,11 @@ class ButtonContainerRecipeBook extends Button<CCCache> {
         });
     }
 
-    private record Display(CustomRecipe<?> recipe, ItemStack stack) {
+    private record Display(CustomRecipe<?> recipe, RecipeContainer.DisplayResult result) {
+
+        boolean canView(Player player) {
+            return result == null || result.canView(player);
+        }
     }
 
     private static final class Card {

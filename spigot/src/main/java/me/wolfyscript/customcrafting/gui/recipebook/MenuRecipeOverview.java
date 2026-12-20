@@ -28,7 +28,6 @@ import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
 import me.wolfyscript.customcrafting.gui.CCWindow;
-import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.main_gui.ClusterMain;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.recipes.CustomRecipeCauldron;
@@ -48,6 +47,7 @@ import me.wolfyscript.utilities.util.NamespacedKey;
 import me.wolfyscript.utilities.util.inventory.PlayerHeadUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
@@ -92,7 +92,9 @@ public class MenuRecipeOverview extends CCWindow {
             TagResolver title = Placeholder.component("recipe_type_title", getChat().getMiniMessage().deserialize(text, papi, lang));
             return wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.recipe_book.gui_name", title, papi);
         }
-        return super.onUpdateTitle(player, inventory, guiHandler);
+        return wolfyUtilities.getLanguageAPI().getComponent("inventories.recipe_book.recipe_book.gui_name",
+                Placeholder.component("recipe_type_title", wolfyUtilities.getLanguageAPI().getComponent("recipe_book.category.main.name")),
+                TagResolverUtil.papi(player));
     }
 
     @Override
@@ -181,10 +183,13 @@ public class MenuRecipeOverview extends CCWindow {
     }
 
     @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        return ClusterRecipeBook.interceptMiddleClick(customCrafting, handler, inventory, event);
+    }
+
+    @Override
     public boolean onClose(GuiHandler<CCCache> guiHandler, GUIInventory<CCCache> guiInventory, InventoryView transaction) {
-        ButtonContainerIngredient.resetButtons(guiHandler);
-        ButtonContainerRecipeBook.resetButtons(guiHandler);
-        EliteCraftingCluster.finishBook(guiHandler, transaction.getTopInventory());
+        ClusterRecipeBook.closeBook(customCrafting, guiHandler, transaction.getTopInventory());
         return super.onClose(guiHandler, guiInventory, transaction);
     }
 }
