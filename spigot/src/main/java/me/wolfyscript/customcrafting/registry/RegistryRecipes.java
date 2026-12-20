@@ -120,13 +120,19 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
      * Of course, you could check if the specific caches must be cleared, but that would be at the cost of register/remove performance.<br>
      * (Most servers have a fixed set of recipes that they use and don't frequently change in production... well at least they shouldn't)
      *
-     * @param keys The key of the recipe that caused the reset.
+     * @param keys The recipe keys whose namespaces changed, or no keys to clear all namespace caches.
      */
     private void updateCache(NamespacedKey... keys) {
-        for (NamespacedKey key : keys) {
-            BY_NAMESPACE.remove(key.getNamespace());
-            FOLDERS.remove(key.getNamespace());
-            BY_NAMESPACE_AND_DIR.remove(key.getNamespace());
+        if (keys.length == 0) {
+            BY_NAMESPACE.clear();
+            FOLDERS.clear();
+            BY_NAMESPACE_AND_DIR.clear();
+        } else {
+            for (NamespacedKey key : keys) {
+                BY_NAMESPACE.remove(key.getNamespace());
+                FOLDERS.remove(key.getNamespace());
+                BY_NAMESPACE_AND_DIR.remove(key.getNamespace());
+            }
         }
         BY_GROUP.clear();
         NAMESPACES.clear();
