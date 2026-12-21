@@ -18,10 +18,11 @@
 # Debug should be disabled! That are a lot of Messages!
 debug: false
 
-# The language you want use. The context: <language>_<country> Available languages' en_US, de_DE, zh_CN.
-# If you want to edit a language copy it and rename it.
-# After renaming you can just use your language file name instead, and it will also be available in the in-game settings.
-# If you have any language file you would like to add to this plugin, then feel free to contact me.
+# Choose a language file from lang/ by its name without the .json extension.
+# Built-in languages include en_US, de_DE, zh_CN and ru_RU.
+# Updates add missing keys to built-in files and preserve existing translations.
+# You can also create your own language file with a different name.
+# Missing translations use the English fallback.
 language: en_US
 
 gui:
