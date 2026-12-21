@@ -82,10 +82,22 @@ public final class CraftManager {
 
     public Optional<CraftingData> checkCraftingMatrix(MatrixData matrixData, Conditions.Data data, RecipeType.Container.CraftingContainer<?>... types) {
         data.player().ifPresent(player -> remove(player.getUniqueId()));
-        if (!verifyLockdown()) { return Optional.empty(); }
+        Optional<CraftingData> prepared = previewCraftingMatrix(matrixData, data, types);
+        data.player().ifPresent(player -> prepared.ifPresent(recipe -> put(player.getUniqueId(), recipe)));
+        return prepared;
+    }
+
+    /**
+     * Runs normal recipe selection and the pre-craft event without recording a prepared recipe.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public Optional<CraftingData> previewCraftingMatrix(MatrixData matrixData, Conditions.Data data,
+                                                        RecipeType.Container.CraftingContainer<?>... types) {
+        if (!verifyLockdown()) return Optional.empty();
         return customCrafting.getRegistries().getRecipes().get(types)
-                .sorted() // Possibility for parallel stream when enough recipes are registered to amortize the overhead. (Things like the PreCraftEvent might interfere. TODO: Experimental Feature)
-                .flatMap(recipe -> tryRecipe(recipe, matrixData, data).stream())
+                .sorted()
+                .flatMap(recipe -> evaluateRecipe(recipe, matrixData, data).stream())
                 .findFirst();
     }
 
@@ -107,6 +119,12 @@ public final class CraftManager {
      * @return Optional consisting of the {@link CraftingData}, or empty if the recipe doesn't match.
      */
     public Optional<CraftingData> tryRecipe(CraftingRecipe<?, ?> recipe, MatrixData matrixData, Conditions.Data data) {
+        Optional<CraftingData> prepared = evaluateRecipe(recipe, matrixData, data);
+        data.player().ifPresent(player -> prepared.ifPresent(result -> put(player.getUniqueId(), result)));
+        return prepared;
+    }
+
+    private Optional<CraftingData> evaluateRecipe(CraftingRecipe<?, ?> recipe, MatrixData matrixData, Conditions.Data data) {
         if (!recipe.checkConditions(data)) {
             return Optional.empty(); //No longer call Event if recipe is disabled or invalid!
         }
@@ -116,7 +134,6 @@ public final class CraftManager {
             if (customPreCraftEvent.isCancelled()) return null;
 
             craftingData.setResult(customPreCraftEvent.getResult());
-            data.player().ifPresent(player1 -> put(player1.getUniqueId(), craftingData));
             return craftingData;
         });
     }
@@ -146,6 +163,11 @@ public final class CraftManager {
             if (!event.isShiftClick()) recipeResult.removeCachedItem(player);
             consume.accept(count);
         }, count -> {
+            if (customCrafting.getConfigHandler().getConfig().isRecipeBookHistoryEnabled()
+                    && player.hasPermission("customcrafting.recipebook.history")) {
+                customCrafting.getRecipeBookData().recordCraft(player.getUniqueId(), recipe.getNamespacedKey().toString(),
+                        customCrafting.getConfigHandler().getConfig().getRecipeBookHistoryLimit());
+            }
             editStatistics(player, location, recipe);
             setPlayerCraftTime(player, recipe);
             recipeResult.executeExtensions(location == null ? player.getLocation() : location, location != null, player, count);

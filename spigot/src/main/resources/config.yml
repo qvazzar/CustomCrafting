@@ -18,10 +18,11 @@
 # Debug should be disabled! That are a lot of Messages!
 debug: false
 
-# The language you want use. The context: <language>_<country> Available languages' en_US, de_DE, zh_CN.
-# If you want to edit a language copy it and rename it.
-# After renaming you can just use your language file name instead, and it will also be available in the in-game settings.
-# If you have any language file you would like to add to this plugin, then feel free to contact me.
+# Choose a language file from lang/ by its name without the .json extension.
+# Built-in languages include en_US, de_DE, zh_CN and ru_RU.
+# Updates add missing keys to built-in files and preserve existing translations.
+# You can also create your own language file with a different name.
+# Missing translations use the English fallback.
 language: en_US
 
 gui:
@@ -124,12 +125,60 @@ recipe_book:
   reset: true
   # If closed and opened again, it'll open up the recipe and menu the player last left on.
   keep_last_open: true
+  features:
+    search: true
+    uses: true
+    favorites: true
+    history: true
+    missing-ingredients: true
+    autofill: true
+  search:
+    max-query-length: 64
+  # Optional search aliases by Bukkit material. Use a list of words or phrases for each material.
+  synonyms: {}
+  limits:
+    # Only favorites visible to the player count towards this limit.
+    favorites: 90
+    history: 45
+  navigation:
+    max-depth: 32
+    inventory-clicks: true
+    slots:
+      back: 45
+      home: 46
+      previous: 47
+      favorites: 48
+      filter: 49
+      history: 50
+      next: 51
+      search: 52
+      clear_history: 53
+      # Recipe card controls can use slots 6-8, outside the ingredient grid.
+      favorite_toggle: 8
+      # Keep the new controls outside ingredient and result slots.
+      # Availability supports 15 or 35. Autofill supports 16, 17, 33 or 34.
+      availability: 15
+      autofill: 16
+    icons:
+      back: BARRIER
+      home: BOOK
+      search: COMPASS
+      favorites: NETHER_STAR
+      history: CLOCK
+      clear_history: LAVA_BUCKET
+      favorite_toggle: NETHER_STAR
+      availability: PAPER
+      autofill: HOPPER
+  autofill:
+    shift-click: true
+    protect-special-items: true
+    max-workbench-distance: 8
   # The title of the single recipe menu
   recipe_type_titles:
     crafting_shaped: "<translate:recipe.type.crafting.crafting_shaped>"
     crafting_shapeless: "<translate:recipe.type.crafting.crafting_shapeless>"
-    elite_crafting_shaped: "<translate:recipe.type.crafting.elite_crafting_shaped>"
-    elite_crafting_shapeless: "<translate:recipe.type.crafting.crafting_shaped>"
+    elite_crafting_shaped: "<translate:recipe.type.elite_crafting.elite_crafting_shaped>"
+    elite_crafting_shapeless: "<translate:recipe.type.elite_crafting.elite_crafting_shapeless>"
     furnace: "<translate:recipe.type.cooking.furnace>"
     blast_furnace: "<translate:recipe.type.cooking.blast_furnace>"
     smoker: "<translate:recipe.type.cooking.smoker>"

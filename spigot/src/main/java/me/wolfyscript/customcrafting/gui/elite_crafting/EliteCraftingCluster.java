@@ -68,6 +68,23 @@ public class EliteCraftingCluster extends CCCluster {
         PlayerUtil.openRecipeBook(handler.getPlayer());
     }
 
+    private static NamespacedKey gridWindow(CacheEliteCraftingTable table) {
+        return new NamespacedKey(KEY, "crafting_grid" + table.getCurrentGridSize());
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static boolean canReturn(CustomCrafting plugin, GuiHandler<CCCache> handler, CacheEliteCraftingTable table) {
+        var window = handler.getInvAPI().getGuiWindow(gridWindow(table));
+        return window != null && handler.getPlayer().hasPermission(window.getPermission())
+                && table.getSettings() != null && table.getSettings().isEnabled()
+                && table.getSession().workbench(plugin, handler.getPlayer()) != null;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static void openGrid(GuiHandler<CCCache> handler, CacheEliteCraftingTable table) {
+        handler.openWindow(gridWindow(table));
+    }
+
     /** @since 4.19.1.4-ELY */
     public static void finishBook(GuiHandler<CCCache> handler, Inventory inventory) {
         CCCache cache = handler.getCustomCache();

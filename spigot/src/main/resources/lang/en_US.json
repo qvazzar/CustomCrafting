@@ -20,6 +20,43 @@
     }
   },
   "recipe_book": {
+    "ingredients": {
+      "all_available": "<green>All ingredients are available!</green>",
+      "available_count": "<green>- <ingredient> ×<amount> (✔)</green>",
+      "missing_count": "<red>- <ingredient> ×<amount> (-<missing>)</red>",
+      "unknown": "Unknown ingredient",
+      "available": "<green>Ingredient available</green>",
+      "missing": "<red>Ingredient missing</red>",
+      "optional": "<gray>Optional ingredient</gray>"
+    },
+    "autofill": {
+      "missing": "<red>You do not have enough ingredients for this recipe.</red>",
+      "space": "<red>Free storage space for the items in the crafting grid.</red>",
+      "protected": "<yellow>Autofill skipped protected items. Supply plain alternatives or use the items manually.</yellow>",
+      "conditions": "<red>The recipe requirements are no longer met.</red>",
+      "workbench": "<red>The original Elite workbench is no longer available.</red>",
+      "conflict": "<red>Autofill could not prepare the selected recipe. Your items were left in place.</red>"
+    },
+    "clear_history_dialog": {
+      "title": "Clear your crafting history?",
+      "submit": "Clear history",
+      "cancel": "Cancel"
+    },
+    "personal": {
+      "favorite_added": "<green>Recipe added to favorites.</green>",
+      "favorite_removed": "<green>Recipe removed from favorites.</green>",
+      "favorite_limit": "<yellow>Your favorites are full. Remove one to add another.</yellow>",
+      "history_cleared": "<green>Crafting history cleared.</green>",
+      "unavailable": "<red>Recipe book data is currently unavailable.</red>"
+    },
+    "search_dialog": {
+      "title": "Search recipes",
+      "result": "Item name",
+      "ingredients": "Ingredients (comma-separated)",
+      "category": "Category",
+      "submit": "Search",
+      "cancel": "Cancel"
+    },
     "filter_navigation": [
       "<grey>[<green>Left Click</green>] Next category</grey>",
       "<grey>[<green>Right Click</green>] Previous category</grey>"
@@ -3305,6 +3342,43 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>Home</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>Search recipes</b></gold>"
+        },
+        "favorites": {
+          "name": "<gold><b>Favorites</b></gold>",
+          "lore": [
+            "<gray>Shift + right click a recipe to remove it.</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>Crafting history</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>Clear crafting history</b></red>"
+        },
+        "availability": {
+          "name": "<gold><b>Ingredients</b></gold>"
+        },
+        "autofill": {
+          "name": "<gold><b>Autofill Elite workbench</b></gold>",
+          "lore": [
+            "<gray>Left click to fill one set.</gray>",
+            "<gray>Shift + left click to fill as many sets as possible when enabled.</gray>"
+          ]
+        },
+        "add_favorite": {
+          "name": "<gold><b>Add to favorites</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>Remove from favorites</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>No matching recipes</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» World Time «</b></gold>",
@@ -3475,14 +3549,14 @@
         "back_to_list": {
           "name": "<grey>\u27A6</grey> <yellow><b>Return</b></yellow>",
           "lore": [
-            "<green>Left-Click</green> <grey>»</grey> <yellow>Previous Recipe</yellow>",
-            "<green>Right-Click</green> <grey>»</grey> <yellow>Recipe List</yellow>",
-            "<green>Shift-Click</green> <grey>»</grey> <yellow>Close Book</yellow>"
+            "<green>Left click</green> <grey>»</grey> <yellow>Back</yellow>",
+            "<green>Right click</green> <grey>»</grey> <yellow>Leave the recipe book</yellow>"
           ]
         }
       },
       "main_menu": {
         "gui_name": "<dark_grey><b>Recipe Book</b></dark_grey>",
+        "elite_title": "<title> (<size>×<size>)",
         "items": {
           "elite_workbench": {
             "name": "<gold>Elite Crafting Table Recipes</gold>"
@@ -3535,6 +3609,11 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "Favorites",
+        "history_title": "Crafting history",
+        "search_title": "Search results",
+        "uses_title": "Recipes that use this item",
+        "obtaining_title": "Recipes that produce this item",
         "items": {
 
         }

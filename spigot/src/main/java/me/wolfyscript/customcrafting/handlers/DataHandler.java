@@ -191,7 +191,7 @@ public class DataHandler implements Listener {
             customCrafting.getLogger().warning("Data loading did not complete successfully; applying partially loaded recipes and items.");
         }
         applyLoadedRecipes();
-        configHandler.getRecipeBookConfig().index(customCrafting);
+        refreshRecipeBook();
     }
 
     /**
@@ -203,7 +203,7 @@ public class DataHandler implements Listener {
      */
     public void refreshRecipeBook() {
         Preconditions.checkState(Bukkit.isPrimaryThread(), "The recipe book can only be refreshed on the primary thread!");
-        configHandler.getRecipeBookConfig().index(customCrafting);
+        indexRecipeBook();
         InventoryAPI<CCCache> inventoryAPI = api.getInventoryAPI(CCCache.class);
         GuiWindow<CCCache> recipeOverview = inventoryAPI.getGuiWindow(ClusterRecipeBook.RECIPE_OVERVIEW);
         GuiWindow<CCCache> categoryOverview = inventoryAPI.getGuiWindow(ClusterRecipeBook.CATEGORY_OVERVIEW);
@@ -216,6 +216,14 @@ public class DataHandler implements Listener {
             // The slots of the already rendered windows may still hold buttons of removed recipes.
             cache.getButtons(recipeOverview).clear();
             cache.getButtons(categoryOverview).clear();
+        }
+    }
+
+    void indexRecipeBook() {
+        Preconditions.checkState(Bukkit.isPrimaryThread(), "The recipe book can only be indexed on the primary thread!");
+        configHandler.getRecipeBookConfig().index(customCrafting);
+        if (customCrafting.getRecipeBookIndex() != null) {
+            customCrafting.getRecipeBookIndex().invalidate();
         }
     }
 
@@ -241,16 +249,28 @@ public class DataHandler implements Listener {
         for (ResourceLoader loader : loaders) {
             loader.schedulePluginIntegration(new ScheduledPluginIntegrationTask(event.getIntegration(), (integration, amount) -> {
                 if (amount > 0) {
-                    configHandler.getRecipeBookConfig().index(customCrafting);
+                    if (Bukkit.isPrimaryThread()) {
+                        indexRecipeBook();
+                    } else {
+                        Bukkit.getScheduler().runTask(customCrafting, this::indexRecipeBook);
+                    }
                 }
             }));
         }
         // Items of the enabled plugin may be available now. Re-check recipes that were unavailable before.
         // The event may be fired from a plugin's async loading thread, but the validation requires the primary thread.
+        Runnable revalidate = () -> {
+            RegistryRecipes recipes = customCrafting.getRegistries().getRecipes();
+            long revision = recipes.getRevision();
+            recipes.revalidateUnavailable();
+            if (recipes.getRevision() != revision) {
+                indexRecipeBook();
+            }
+        };
         if (Bukkit.isPrimaryThread()) {
-            customCrafting.getRegistries().getRecipes().revalidateUnavailable();
+            revalidate.run();
         } else {
-            Bukkit.getScheduler().runTask(customCrafting, () -> customCrafting.getRegistries().getRecipes().revalidateUnavailable());
+            Bukkit.getScheduler().runTask(customCrafting, revalidate);
         }
     }
 

@@ -227,35 +227,16 @@ public class LocalStorageLoader extends ResourceLoader {
             deferredRecipeKeys.clear();
         }
         if (!toRetry.isEmpty()) {
-            api.getConsole().getLogger().info("[LOCAL] Retrying " + toRetry.size() + " deferred recipe(s) after plugin integration enabled...");
-            TypeReference<CustomRecipe<?>> recipeTypeRef = new TypeReference<>() {};
+            Map<NamespacedKey, File> retryFiles = new LinkedHashMap<>();
             for (NamespacedKey key : toRetry) {
-                File recipeFile = deferredRecipeFiles.remove(key);
-                if (recipeFile == null || !recipeFile.exists()) continue;
-                Bukkit.getScheduler().runTaskAsynchronously(customCrafting, () -> {
-                    try {
-                        var injectableValues = new InjectableValues.Std();
-                        injectableValues.addValue("key", key);
-                        injectableValues.addValue("customcrafting", customCrafting);
-                        CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(recipeFile);
-                        // Registering the recipe touches the live registry and Bukkit, so it must run on the primary thread.
-                        Bukkit.getScheduler().runTask(customCrafting, () -> {
-                            customCrafting.getRegistries().getRecipes().registerLoadedRecipe(key, recipe);
-                            api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
-                        });
-                    } catch (IOException e) {
-                        if (e.getCause() instanceof MissingImplementationException) {
-                            // Still missing the dependency; defer again until the next integration enables.
-                            synchronized (deferredRecipeKeys) {
-                                deferredRecipeKeys.add(key);
-                                deferredRecipeFiles.put(key, recipeFile);
-                            }
-                        } else {
-                            ChatUtils.sendRecipeItemLoadingError(PREFIX, key.getNamespace(), key.getKey(), e);
-                            markFailed(key);
-                        }
-                    }
-                });
+                File file = deferredRecipeFiles.remove(key);
+                if (file != null) {
+                    retryFiles.put(key, file);
+                }
+            }
+            if (!retryFiles.isEmpty()) {
+                api.getConsole().getLogger().info("[LOCAL] Retrying " + retryFiles.size() + " deferred recipe(s) after plugin integration enabled...");
+                Bukkit.getScheduler().runTaskAsynchronously(customCrafting, () -> retryDeferredRecipes(retryFiles));
             }
         }
 
@@ -279,13 +260,54 @@ public class LocalStorageLoader extends ResourceLoader {
         if (!validRecipes.isEmpty()) {
             var recipes = customCrafting.getRegistries().getRecipes();
             // The live registry may only be modified on the primary thread.
-            if (Bukkit.isPrimaryThread()) {
+            Runnable register = () -> {
                 recipes.bulkRegister(validRecipes);
+                customCrafting.getDataHandler().indexRecipeBook();
+            };
+            if (Bukkit.isPrimaryThread()) {
+                register.run();
             } else {
-                Bukkit.getScheduler().runTask(customCrafting, () -> recipes.bulkRegister(validRecipes));
+                Bukkit.getScheduler().runTask(customCrafting, register);
             }
         }
         return 0;
+    }
+
+    private void retryDeferredRecipes(Map<NamespacedKey, File> retryFiles) {
+        TypeReference<CustomRecipe<?>> recipeTypeRef = new TypeReference<>() {};
+        Map<NamespacedKey, CustomRecipe<?>> loaded = new LinkedHashMap<>();
+        for (Map.Entry<NamespacedKey, File> entry : retryFiles.entrySet()) {
+            NamespacedKey key = entry.getKey();
+            File recipeFile = entry.getValue();
+            if (!recipeFile.exists()) continue;
+            try {
+                InjectableValues.Std injectableValues = new InjectableValues.Std();
+                injectableValues.addValue("key", key);
+                injectableValues.addValue("customcrafting", customCrafting);
+                CustomRecipe<?> recipe = objectMapper.reader(injectableValues).forType(recipeTypeRef).readValue(recipeFile);
+                loaded.put(key, recipe);
+            } catch (IOException e) {
+                if (e.getCause() instanceof MissingImplementationException) {
+                    // Still missing the dependency; defer again until the next integration enables.
+                    synchronized (deferredRecipeKeys) {
+                        deferredRecipeKeys.add(key);
+                        deferredRecipeFiles.put(key, recipeFile);
+                    }
+                } else {
+                    ChatUtils.sendRecipeItemLoadingError(PREFIX, key.getNamespace(), key.getKey(), e);
+                    markFailed(key);
+                }
+            }
+        }
+        if (!loaded.isEmpty()) {
+            Bukkit.getScheduler().runTask(customCrafting, () -> {
+                loaded.forEach((key, recipe) -> {
+                    customCrafting.getRegistries().getRecipes().registerLoadedRecipe(key, recipe);
+                    api.getConsole().getLogger().info("[LOCAL] Successfully loaded deferred recipe: " + key);
+                });
+                customCrafting.getDataHandler().indexRecipeBook();
+            });
+        }
     }
 
     /**

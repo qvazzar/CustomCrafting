@@ -27,15 +27,21 @@ import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.configs.recipebook.Category;
 import me.wolfyscript.customcrafting.configs.recipebook.CategoryFilter;
 import me.wolfyscript.customcrafting.data.CCCache;
+import me.wolfyscript.customcrafting.recipebook.RecipeQuery;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.IntSupplier;
 
 public class RecipeBookCache {
 
     private final CustomCrafting customCrafting;
+    private final IntSupplier maxNavigationDepth;
     private CacheEliteCraftingTable eliteCraftingTable;
     private Category category;
     private CategoryFilter categoryFilter;
@@ -46,9 +52,38 @@ public class RecipeBookCache {
     private List<StackReference> researchItems;
 
     private boolean prepareRecipe;
+    private final RecipeBookNavigation<BookPage> navigation = new RecipeBookNavigation<>();
+    private Section section = Section.MAIN;
+    private RecipeQuery query;
+    private ItemStack lookupItem;
+    private List<CustomRecipe<?>> detailRecipes;
+    private CustomRecipe<?> detailSelection;
+    private CustomRecipe<?> preparedRecipe;
+    private Inventory replacedScreen;
+    private long navigationRevision;
+
+    /** @since 4.19.1.4-ELY */
+    public enum Section {
+        MAIN, CATEGORY, SEARCH, OBTAINING, USES, FAVORITES, HISTORY, RECIPE;
+
+        /** @since 4.19.1.4-ELY */
+        public boolean isPersonal() {
+            return this == FAVORITES || this == HISTORY;
+        }
+    }
+
+    private record BookPage(Section section, Category category, CategoryFilter filter, int page,
+                            RecipeQuery query, ItemStack lookupItem, List<CustomRecipe<?>> detailRecipes,
+                            CustomRecipe<?> detailSelection, int detailPage) {
+    }
 
     public RecipeBookCache(CustomCrafting customCrafting) {
+        this(customCrafting, () -> customCrafting.getConfigHandler().getConfig().getRecipeBookNavigationMaxDepth());
+    }
+
+    RecipeBookCache(CustomCrafting customCrafting, IntSupplier maxNavigationDepth) {
         this.customCrafting = customCrafting;
+        this.maxNavigationDepth = maxNavigationDepth;
         this.page = 0;
         this.subFolderPage = 0;
         this.category = null;
@@ -60,14 +95,17 @@ public class RecipeBookCache {
     }
 
     public CustomRecipe<?> getCurrentRecipe() {
-        if (getSubFolderPage() >= 0 && getSubFolderPage() < getSubFolderRecipes().size()) {
-            return getSubFolderRecipes().get(getSubFolderPage());
+        if (section == Section.RECIPE) return preparedRecipe;
+        List<CustomRecipe<?>> recipes = getSubFolderRecipes();
+        if (getSubFolderPage() >= 0 && getSubFolderPage() < recipes.size()) {
+            return recipes.get(getSubFolderPage());
         }
         return null;
     }
 
     public void setPrepareRecipe(boolean prepareRecipe) {
         this.prepareRecipe = prepareRecipe;
+        if (prepareRecipe) preparedRecipe = null;
     }
 
     public boolean isPrepareRecipe() {
@@ -79,7 +117,10 @@ public class RecipeBookCache {
     }
 
     public void setEliteCraftingTable(CacheEliteCraftingTable eliteCraftingTable) {
-        this.eliteCraftingTable = eliteCraftingTable;
+        if (this.eliteCraftingTable != eliteCraftingTable) {
+            resetIndexedData();
+            this.eliteCraftingTable = eliteCraftingTable;
+        }
     }
 
     public boolean hasEliteCraftingTable() {
@@ -111,12 +152,147 @@ public class RecipeBookCache {
         this.categoryFilter = categoryFilter;
     }
 
+    /** @since 4.19.1.4-ELY */
+    public Optional<CategoryFilter> getSearchFilter() {
+        return Optional.ofNullable(categoryFilter);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void replaceScreen(Inventory screen) {
+        replacedScreen = screen;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public boolean isReplacedScreen(Inventory screen) {
+        return screen.equals(replacedScreen);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public long getNavigationRevision() {
+        return navigationRevision;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public Section getSection() {
+        return section;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public RecipeQuery getQuery() {
+        return query;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public ItemStack getLookupItem() {
+        return lookupItem;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void home(Category onlyCategory) {
+        navigation.clear();
+        clearLegacyLookup();
+        restore(new BookPage(onlyCategory == null ? Section.MAIN : Section.CATEGORY,
+                onlyCategory, null, 0, null, null, null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openCategory(Category selectedCategory) {
+        navigate(new BookPage(Section.CATEGORY, selectedCategory, null, 0, null, null, null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openSearch(RecipeQuery search) {
+        clearLegacyLookup();
+        Section target = section.isPersonal() ? section : Section.SEARCH;
+        navigate(new BookPage(target, category, null, 0, search, null, null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openPersonal(Section personal) {
+        if (!personal.isPersonal()) {
+            throw new IllegalArgumentException("Expected a personal recipe book section");
+        }
+        navigate(new BookPage(personal, null, null, 0, null, null, null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openLookup(ItemStack item, boolean uses) {
+        navigate(new BookPage(uses ? Section.USES : Section.OBTAINING, null, null, 0, null, item.clone(), null, null, 0));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void openRecipe(List<CustomRecipe<?>> recipes, int startPage) {
+        navigate(new BookPage(Section.RECIPE, category, categoryFilter, 0, null, null, List.copyOf(recipes),
+                recipes.isEmpty() ? null : recipes.get(Math.clamp(startPage, 0, recipes.size() - 1)), startPage));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public boolean back() {
+        BookPage previous = navigation.back();
+        if (previous == null) return false;
+        restore(previous);
+        return true;
+    }
+
+    private void navigate(BookPage target) {
+        navigation.push(new BookPage(section, category, categoryFilter, page, query, lookupItem, detailRecipes,
+                detailSelection, subFolderPage), maxNavigationDepth.getAsInt());
+        restore(target);
+    }
+
+    private void restore(BookPage restored) {
+        navigationRevision++;
+        section = restored.section();
+        category = restored.category();
+        categoryFilter = restored.filter();
+        page = restored.page();
+        query = restored.query();
+        lookupItem = restored.lookupItem();
+        detailRecipes = restored.detailRecipes();
+        detailSelection = restored.detailSelection();
+        subFolderPage = restored.detailPage();
+        setPrepareRecipe(true);
+    }
+
     public int getSubFolder() {
-        return researchItems.size();
+        return section == Section.RECIPE ? 1 : researchItems.size();
     }
 
     public List<CustomRecipe<?>> getSubFolderRecipes() {
-        return this.cachedSubFolderRecipes.getOrDefault(getResearchItem(), new ArrayList<>());
+        return detailRecipes == null ? cachedSubFolderRecipes.getOrDefault(getResearchItem(), List.of()) : detailRecipes;
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public List<CustomRecipe<?>> getVisibleDetails(Player player) {
+        return getSubFolderRecipes().stream()
+                .filter(recipe -> customCrafting.getRecipeBookIndex().visible(player, recipe, eliteCraftingTable))
+                .toList();
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public int getVisibleDetailPage(List<CustomRecipe<?>> recipes) {
+        int selected = detailSelection == null ? -1 : recipes.indexOf(detailSelection);
+        return selected >= 0 ? selected : Math.clamp(subFolderPage, 0, Math.max(0, recipes.size() - 1));
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void selectDetail(List<CustomRecipe<?>> recipes, int selectedPage) {
+        subFolderPage = selectedPage;
+        detailSelection = recipes.get(selectedPage);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public void prepareVisibleRecipe(GuiHandler<CCCache> handler, CustomRecipe<?> recipe) {
+        if (prepareRecipe || preparedRecipe != recipe) {
+            preparedRecipe = recipe;
+            applyRecipeToButtons(handler, recipe);
+            prepareRecipe = false;
+        }
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public CustomRecipe<?> getPreparedRecipe() {
+        return preparedRecipe;
     }
 
     public void setSubFolderRecipes(StackReference customItem, List<CustomRecipe<?>> subFolderRecipes) {
@@ -132,15 +308,34 @@ public class RecipeBookCache {
     }
 
     /**
-     * Drops the recipe lists that were built from the recipe index and resets the pages,
-     * so the book rebuilds them from the registry on the next render.
-     * The selected category and the research items are kept.
+     * Drops navigation states and recipe lists tied to the previous index.
      */
     public void resetIndexedData() {
-        this.cachedSubFolderRecipes.clear();
-        this.page = 0;
-        this.subFolderPage = 0;
-        this.prepareRecipe = true;
+        replacedScreen = null;
+        home(null);
+    }
+
+    private void clearLegacyLookup() {
+        cachedSubFolderRecipes = new HashMap<>();
+        researchItems = new ArrayList<>();
+    }
+
+    /**
+     * Ends navigation and optionally keeps the last ordinary recipe card for the next open.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public void close(Inventory screen, boolean keepLastOpen) {
+        BookPage lastRecipe = keepLastOpen && !hasEliteCraftingTable() && section == Section.RECIPE
+                && detailRecipes != null
+                ? new BookPage(Section.RECIPE, null, null, 0, null, null, detailRecipes, detailSelection, subFolderPage)
+                : null;
+        setEliteCraftingTable(null);
+        home(null);
+        if (lastRecipe != null) {
+            restore(lastRecipe);
+        }
+        replaceScreen(screen);
     }
 
     public List<StackReference> getResearchItems() {

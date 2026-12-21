@@ -27,18 +27,28 @@ import me.wolfyscript.customcrafting.configs.MainConfig;
 import me.wolfyscript.customcrafting.configs.recipebook.RecipeBookConfig;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.lib.com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+import me.wolfyscript.lib.com.fasterxml.jackson.databind.InjectableValues;
 import me.wolfyscript.utilities.api.WolfyUtilities;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiWindow;
+import me.wolfyscript.utilities.api.language.Language;
 import me.wolfyscript.utilities.api.language.LanguageAPI;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.logging.Level;
 
 public class ConfigHandler {
+
+    private static final String DEFAULT_LANGUAGE = "en_US";
+    private static final List<String> BUNDLED_LANGUAGES = List.of(DEFAULT_LANGUAGE, "de_DE", "zh_CN", "ru_RU");
 
     private final CustomCrafting customCrafting;
     private final LanguageAPI languageAPI;
@@ -58,6 +68,12 @@ public class ConfigHandler {
         mainConfig.loadDefaults();
         configAPI.registerConfig(mainConfig);
         api.getConfigAPI().setPrettyPrinting(mainConfig.isPrettyPrinting());
+    }
+
+    ConfigHandler(CustomCrafting customCrafting, LanguageAPI languageAPI, MainConfig mainConfig) {
+        this.customCrafting = customCrafting;
+        this.languageAPI = languageAPI;
+        this.mainConfig = mainConfig;
     }
 
     public void load() {
@@ -132,23 +148,92 @@ public class ConfigHandler {
         customCrafting.saveResource(recipePath + file + ".conf", true);
     }
 
-    public void loadLang() {
-        var chosenLang = mainConfig.getString("language");
-        //Export all the available languages
-        customCrafting.saveResource("lang/en_US.json", true);
-        customCrafting.saveResource("lang/de_DE.json", true);
-        customCrafting.saveResource("lang/zh_CN.json", true);
-        customCrafting.saveResource("lang/ru_RU.json", true);
-        //The default language to use and to which it falls back if a key is not found in the active language
-        var fallBackLanguage = languageAPI.loadLangFile("en_US");
-        languageAPI.registerLanguage(fallBackLanguage);
-        customCrafting.getLogger().info(() -> "Loaded fallback language \"en_US\" v" + fallBackLanguage.getVersion() + " translated by " + String.join(", ", fallBackLanguage.getAuthors()));
-        //Load the chosen language
-        if (Files.exists(Path.of(customCrafting.getDataFolder().getPath(), "lang", chosenLang + ".json"))) {
-            var language = languageAPI.loadLangFile(chosenLang);
-            languageAPI.registerLanguage(language);
-            languageAPI.setActiveLanguage(language);
-            customCrafting.getLogger().info(() -> "Loaded active language \"" + chosenLang + "\" v" + language.getVersion() + " translated by " + String.join(", ", language.getAuthors()));
+    public synchronized void loadLang() {
+        Path directory = customCrafting.getDataFolder().toPath().resolve("lang");
+        Set<String> ready = new HashSet<>();
+        for (String locale : BUNDLED_LANGUAGES) {
+            if (updateLanguage(directory, locale)) ready.add(locale);
+        }
+
+        Language fallback = ready.contains(DEFAULT_LANGUAGE) ? loadLanguage(DEFAULT_LANGUAGE) : null;
+        if (fallback == null) {
+            fallback = loadBundledFallback(directory);
+            if (fallback == null) fallback = languageAPI.getFallbackLanguage();
+            if (fallback != null) languageAPI.registerLanguage(fallback);
+        }
+
+        String chosen = mainConfig.getLanguage();
+        Language active = DEFAULT_LANGUAGE.equals(chosen) ? fallback
+                : loadSelectedLanguage(directory, chosen, ready);
+        if (fallback == null) fallback = active;
+        if (fallback == null) {
+            customCrafting.getLogger().severe("No usable recipe book language could be loaded.");
+            return;
+        }
+        languageAPI.setFallbackLanguage(fallback);
+        languageAPI.setActiveLanguage(active == null ? fallback : active);
+    }
+
+    private boolean updateLanguage(Path directory, String locale) {
+        Path file = directory.resolve(locale + ".json");
+        try (InputStream resource = customCrafting.getResource("lang/" + locale + ".json")) {
+            if (resource == null) throw new IOException("Bundled language resource is missing");
+            LanguageFileUpdater.update(file, resource);
+            return true;
+        } catch (IOException | RuntimeException exception) {
+            customCrafting.getLogger().log(Level.WARNING, "Could not update language file " + file, exception);
+            return isReadableLanguage(file);
+        }
+    }
+
+    private Language loadSelectedLanguage(Path directory, String locale, Set<String> ready) {
+        if (locale == null || locale.isBlank()) return null;
+        if (locale.indexOf('/') >= 0 || locale.indexOf('\\') >= 0 || locale.indexOf(0) >= 0) {
+            customCrafting.getLogger().warning("Invalid configured language name.");
+            return null;
+        }
+        Path file = directory.resolve(locale + ".json");
+        boolean available = BUNDLED_LANGUAGES.contains(locale) ? ready.contains(locale) : isReadableLanguage(file);
+        if (!available) {
+            customCrafting.getLogger().warning("Configured language " + locale + " is unavailable. Using the fallback language.");
+            return null;
+        }
+        return loadLanguage(locale);
+    }
+
+    private boolean isReadableLanguage(Path file) {
+        try {
+            LanguageFileUpdater.validate(file);
+            return true;
+        } catch (IOException | RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private Language loadLanguage(String locale) {
+        try {
+            Language language = languageAPI.loadLangFile(locale);
+            if (language != null) return language;
+        } catch (RuntimeException exception) {
+            customCrafting.getLogger().log(Level.WARNING, "Could not load language " + locale, exception);
+            return null;
+        }
+        customCrafting.getLogger().warning("Could not load language " + locale);
+        return null;
+    }
+
+    private Language loadBundledFallback(Path directory) {
+        try (InputStream resource = customCrafting.getResource("lang/" + DEFAULT_LANGUAGE + ".json")) {
+            if (resource == null) throw new IOException("Bundled English language resource is missing");
+            WolfyUtilities api = customCrafting.getApi();
+            InjectableValues values = new InjectableValues.Std()
+                    .addValue("file", directory.resolve(DEFAULT_LANGUAGE + ".json").toFile())
+                    .addValue("api", api)
+                    .addValue("lang", DEFAULT_LANGUAGE);
+            return api.getJacksonMapperUtil().getGlobalMapper().reader(values).readValue(resource, Language.class);
+        } catch (IOException | RuntimeException exception) {
+            customCrafting.getLogger().log(Level.SEVERE, "Could not load the bundled English fallback language", exception);
+            return null;
         }
     }
 

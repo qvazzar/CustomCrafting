@@ -43,18 +43,17 @@ import java.io.IOException;
 class ButtonCategoryItem extends Button<CCCache> {
 
     private final CustomCrafting customCrafting;
-    private final RecipeBookConfig recipeBookConfig;
 
     ButtonCategoryItem(CustomCrafting customCrafting) {
         super(ClusterRecipeBook.ITEM_CATEGORY.getKey(), ButtonType.NORMAL);
         this.customCrafting = customCrafting;
-        this.recipeBookConfig = customCrafting.getConfigHandler().getRecipeBookConfig();
     }
 
     @Override
     public boolean execute(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> inventory, int slot, InventoryInteractEvent event) {
         if (event instanceof InventoryClickEvent clickEvent) {
             ButtonContainerRecipeBook.resetButtons(guiHandler);
+            RecipeBookConfig recipeBookConfig = customCrafting.getConfigHandler().getRecipeBookConfig();
             if (!recipeBookConfig.getSortedFilters().isEmpty()) {
                 RecipeBookCache bookCache = guiHandler.getCustomCache().getRecipeBookCache();
                 bookCache.getCategoryFilter().ifPresent(categoryFilter -> {
@@ -66,6 +65,7 @@ class ButtonCategoryItem extends Button<CCCache> {
                         nextIndex = currentIndex > 0 ? currentIndex - 1 : recipeBookConfig.getSortedFilters().size() - 1;
                     }
                     bookCache.setCategoryFilter(recipeBookConfig.getFilter(nextIndex));
+                    bookCache.setPage(0);
                 });
             }
         }
@@ -74,7 +74,12 @@ class ButtonCategoryItem extends Button<CCCache> {
 
     @Override
     public void render(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> guiInventory, Inventory inventory, ItemStack itemStack, int slot, boolean help) {
-        guiHandler.getCustomCache().getRecipeBookCache().getCategoryFilter().ifPresent(filter -> inventory.setItem(slot, filter.createItemStack(customCrafting)));
+        guiHandler.getCustomCache().getRecipeBookCache().getCategoryFilter().ifPresent(filter -> {
+            ItemStack icon = filter.createItemStack(customCrafting);
+            ItemStack configured = BookControl.FILTER.icon(customCrafting, icon);
+            icon = icon.withType(configured.getType());
+            inventory.setItem(slot, icon);
+        });
     }
 
     @Override

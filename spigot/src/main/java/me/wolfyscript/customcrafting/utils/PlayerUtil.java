@@ -25,13 +25,17 @@ package me.wolfyscript.customcrafting.utils;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
+import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache;
+import me.wolfyscript.customcrafting.data.cache.RecipeBookCache.Section;
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeBook;
 import me.wolfyscript.utilities.api.WolfyUtilCore;
-import me.wolfyscript.utilities.api.inventory.gui.InventoryAPI;
+import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public class PlayerUtil {
@@ -53,30 +57,39 @@ public class PlayerUtil {
     }
 
     public static void openRecipeBook(Player player) {
-        CustomCrafting customCrafting = CustomCrafting.inst();
-        InventoryAPI<CCCache> invAPI = customCrafting.getApi().getInventoryAPI(CCCache.class);
-        var categories = customCrafting.getConfigHandler().getRecipeBookConfig();
-        var bookCache = invAPI.getGuiHandler(player).getCustomCache().getRecipeBookCache();
-
-        //Reset the pages etc. so it opens up the recipe overview again
-        if (!customCrafting.getConfigHandler().getConfig().isRecipeBookKeepLastOpen()) {
-            bookCache.setResearchItems(new ArrayList<>());
-            bookCache.setSubFolderPage(0);
-            bookCache.setPage(0);
-            if (bookCache.getCategory() != null) {
-                invAPI.openGui(player, ClusterRecipeBook.CATEGORY_OVERVIEW);
-                return;
-            }
-        }
-
-        // Open directly to the category if we only have one
-        bookCache.setPrepareRecipe(true);
-        if (categories.getSortedCategories().size() == 1) {
-            bookCache.setCategory(categories.getCategory(0));
-            invAPI.openGui(player, ClusterRecipeBook.CATEGORY_OVERVIEW);
-        } else if (!categories.getSortedCategories().isEmpty()) {
-            invAPI.openCluster(player, ClusterRecipeBook.KEY);
+        CustomCrafting plugin = CustomCrafting.inst();
+        GuiHandler<CCCache> handler = plugin.getApi().getInventoryAPI(CCCache.class).getGuiHandler(player);
+        RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+        CacheEliteCraftingTable table = getRecipeBookContext(handler);
+        book.setEliteCraftingTable(table);
+        boolean singleCategory = plugin.getConfigHandler().getRecipeBookConfig().getSortedCategories().size() == 1;
+        if (!plugin.getConfigHandler().getConfig().isRecipeBookKeepLastOpen() || singleCategory && book.getSection() == Section.MAIN) {
+            ClusterRecipeBook.openHome(plugin, handler);
+        } else {
+            ClusterRecipeBook.openCurrent(handler);
         }
     }
 
+    /** @since 4.19.1.4-ELY */
+    public static void openRecipeBook(Player player, CustomRecipe<?> recipe) {
+        CustomCrafting plugin = CustomCrafting.inst();
+        GuiHandler<CCCache> handler = plugin.getApi().getInventoryAPI(CCCache.class).getGuiHandler(player);
+        CacheEliteCraftingTable table = getRecipeBookContext(handler);
+        if (!plugin.getRecipeBookIndex().visible(player, recipe, table)) return;
+        RecipeBookCache book = handler.getCustomCache().getRecipeBookCache();
+        book.setEliteCraftingTable(table);
+        if (book.getSection() == Section.MAIN && plugin.getConfigHandler().getRecipeBookConfig().getSortedCategories().size() == 1) {
+            book.home(plugin.getConfigHandler().getRecipeBookConfig().getCategory(0));
+        }
+        book.openRecipe(List.of(recipe), 0);
+        ClusterRecipeBook.openCurrent(handler);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static CacheEliteCraftingTable getRecipeBookContext(GuiHandler<CCCache> handler) {
+        Player player = handler.getPlayer();
+        CacheEliteCraftingTable table = handler.getCustomCache().getEliteWorkbench();
+        return player != null && table != null && table.getContents() != null
+                && table.getSession().owns(player.getOpenInventory().getTopInventory()) ? table : null;
+    }
 }

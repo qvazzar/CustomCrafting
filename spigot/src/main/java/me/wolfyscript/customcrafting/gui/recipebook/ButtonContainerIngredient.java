@@ -22,11 +22,16 @@
 
 package me.wolfyscript.customcrafting.gui.recipebook;
 
+import com.wolfyscript.utilities.bukkit.gui.GUIInventoryHolder;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackIdentifier;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.recipes.CustomRecipe;
+import me.wolfyscript.customcrafting.recipes.CustomRecipeAnvil;
+import me.wolfyscript.customcrafting.recipes.items.Ingredient;
+import me.wolfyscript.customcrafting.recipebook.IngredientAvailability;
+import me.wolfyscript.customcrafting.utils.PlayerUtil;
 import me.wolfyscript.customcrafting.recipes.items.RecipeItemStack;
 import me.wolfyscript.utilities.api.inventory.gui.GuiCluster;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
@@ -37,6 +42,8 @@ import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import me.wolfyscript.utilities.util.inventory.ItemUtils;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -50,15 +57,20 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     private static final String KEY = "ingredient.container_";
     private final CustomCrafting plugin;
+    private final int ingredient;
+    private boolean recipeBookCluster;
+    private final Map<GuiHandler<CCCache>, ItemStack> displayedItems = new WeakHashMap<>();
+    private final Set<GuiHandler<CCCache>> assignedInputs = Collections.newSetFromMap(new WeakHashMap<>());
 
     ButtonContainerIngredient(CustomCrafting plugin, int slot) {
         super(key(slot), ButtonType.DUMMY);
         this.plugin = plugin;
+        this.ingredient = slot;
     }
 
-    private final Map<GuiHandler<CCCache>, List<StackReference>> variantsMap = new HashMap<>();
-    private final Map<GuiHandler<CCCache>, Integer> timings = new HashMap<>();
-    private final Map<GuiHandler<CCCache>, Supplier<Boolean>> tasks = new HashMap<>();
+    private final Map<GuiHandler<CCCache>, List<StackReference>> variantsMap = new WeakHashMap<>();
+    private final Map<GuiHandler<CCCache>, Integer> timings = new WeakHashMap<>();
+    private final Map<GuiHandler<CCCache>, Supplier<Boolean>> tasks = new WeakHashMap<>();
 
     public static NamespacedKey namespacedKey(int slot) {
         return new NamespacedKey(ClusterRecipeBook.KEY, key(slot));
@@ -79,7 +91,7 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     @Override
     public void init(GuiCluster<CCCache> guiCluster) {
-
+        recipeBookCluster = ClusterRecipeBook.KEY.equals(guiCluster.getId());
     }
 
     public static void removeTasks(GuiHandler<CCCache> guiHandler) {
@@ -123,50 +135,75 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     @Override
     public boolean execute(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> inventory, int slot, InventoryInteractEvent event) {
-        CCCache cache = guiHandler.getCustomCache();
-        var book = cache.getRecipeBookCache();
-        if (getTiming(guiHandler) < getVariantsMap(guiHandler).size()) {
-            var reference = getVariantsMap(guiHandler).get(getTiming(guiHandler));
-            if (!reference.equals(book.getResearchItem())) {
-                List<CustomRecipe<?>> recipes = plugin.getRegistries().getRecipes().getAvailable(reference.referencedStack(), player);
-                if (!recipes.isEmpty()) {
-                    resetButtons(guiHandler);
-                    book.setSubFolderPage(0);
-                    book.addResearchItem(reference);
-                    book.setSubFolderRecipes(reference, recipes);
-                    book.setPrepareRecipe(true);
-                    if (inventory.getWindow() instanceof MenuRecipeOverview menuRecipeOverview) {
-                        menuRecipeOverview.updateTitle(guiHandler, player, inventory);
-                    }
-                }
+        if (!(event instanceof InventoryClickEvent click)
+                || click.getClick() != ClickType.LEFT && click.getClick() != ClickType.RIGHT) return true;
+        List<StackReference> variants = getVariantsMap(guiHandler);
+        int timing = getTiming(guiHandler);
+        if (timing < variants.size() && canView(player, variants.get(timing)) && canViewRecipe(guiHandler, inventory)) {
+            ItemStack displayed = displayedItems.get(guiHandler);
+            boolean uses = click.getClick() == ClickType.RIGHT;
+            if (!uses && assignedInputs.contains(guiHandler)) {
+                ClusterRecipeBook.openIngredient(plugin, guiHandler, inventory.inventory(), displayed);
+            } else {
+                ClusterRecipeBook.openItem(plugin, guiHandler, inventory.inventory(), displayed, uses);
             }
         }
         return true;
     }
 
+    private boolean canViewRecipe(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory) {
+        CustomRecipe<?> recipe = viewedRecipe(handler, inventory);
+        return recipe != null && plugin.getRecipeBookIndex().visible(handler.getPlayer(), recipe, PlayerUtil.getRecipeBookContext(handler));
+    }
+
+    private CustomRecipe<?> viewedRecipe(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory) {
+        CCCache cache = handler.getCustomCache();
+        return ClusterRecipeBook.KEY.equals(inventory.getWindow().getNamespacedKey().getNamespace())
+                ? cache.getRecipeBookCache().getCurrentRecipe() : cache.getCacheRecipeView().getRecipe().orElse(null);
+    }
+
+    private boolean canView(Player player, StackReference reference) {
+        return reference.identifier().flatMap(StackIdentifier::permission).map(player::hasPermission).orElse(true);
+    }
+
     @Override
-    public void render(GuiHandler<CCCache> guiHandler, Player player, GUIInventory<CCCache> guiInventory, Inventory inventory, ItemStack itemStack, int slot, boolean help) {
-        List<StackReference> variants = getVariantsMap(guiHandler);
-        inventory.setItem(slot, variants.isEmpty() ? ItemUtils.AIR : variants.get(getTiming(guiHandler)).referencedStack());
-        if (variants.size() > 1) {
-            //Only use tasks if there are multiple display items
-            final int openPage = guiHandler.getCustomCache().getRecipeBookCache().getSubFolderPage();
-            final var openRecipe = guiHandler.getCustomCache().getRecipeBookCache().getCurrentRecipe().getNamespacedKey();
-            synchronized (tasks) {
-                tasks.computeIfAbsent(guiHandler, ccCacheGuiHandler -> () -> {
-                    var recipeBook = guiHandler.getCustomCache().getRecipeBookCache();
-                    if (player != null && slot < inventory.getSize() && !variants.isEmpty() && recipeBook.getSubFolder() != 0 && openPage == recipeBook.getSubFolderPage() && openRecipe.equals(recipeBook.getCurrentRecipe().getNamespacedKey())) {
-                        int variant = getTiming(guiHandler);
-                        variant = ++variant < variants.size() ? variant : 0;
-                        guiInventory.setItem(slot, variants.get(variant).referencedStack());
-                        setTiming(guiHandler, variant);
-                        return false;
-                    }
-                    //Cancel & Remove invalid task
-                    return true;
-                });
-            }
+    public void render(GuiHandler<CCCache> handler, Player player, GUIInventory<CCCache> guiInventory,
+                       Inventory inventory, ItemStack itemStack, int slot, boolean help) {
+        List<StackReference> variants = getVariantsMap(handler);
+        if (variants.isEmpty()) {
+            displayedItems.remove(handler);
+            inventory.setItem(slot, ItemUtils.AIR);
+            return;
         }
+        write(handler, player, inventory, slot, variants.get(getTiming(handler)));
+        if (variants.size() > 1) {
+            Inventory screen = guiInventory.inventory();
+            tasks.put(handler, () -> {
+                Player online = handler.getPlayer();
+                if (online == null || handler.getWindow() != guiInventory.getWindow()
+                        || handler.getCustomCache().getRecipeBookCache().isReplacedScreen(screen)) return true;
+                if (!screen.equals(online.getOpenInventory().getTopInventory())) return false;
+                if (!(screen.getHolder() instanceof GUIInventoryHolder<?> holder) || holder.guiHandler() != handler
+                        || !canViewRecipe(handler, guiInventory)) return true;
+                int variant = (getTiming(handler) + 1) % variants.size();
+                write(handler, online, screen, slot, variants.get(variant));
+                setTiming(handler, variant);
+                return false;
+            });
+        }
+    }
+
+    private void write(GuiHandler<CCCache> handler, Player player, Inventory inventory,
+                       int slot, StackReference reference) {
+        ItemStack stack = canView(player, reference) ? reference.referencedStack() : null;
+        if (stack == null || stack.isEmpty()) {
+            displayedItems.remove(handler);
+            inventory.setItem(slot, ItemUtils.AIR);
+            return;
+        }
+
+        displayedItems.put(handler, stack.clone());
+        inventory.setItem(slot, stack.clone());
     }
 
     public void setTiming(GuiHandler<CCCache> guiHandler, int timing) {
@@ -179,27 +216,44 @@ public class ButtonContainerIngredient extends Button<CCCache> {
 
     @NotNull
     public List<StackReference> getVariantsMap(GuiHandler<CCCache> guiHandler) {
-        return variantsMap.getOrDefault(guiHandler, new ArrayList<>());
+        return variantsMap.getOrDefault(guiHandler, List.of());
     }
 
     public void removeVariants(GuiHandler<CCCache> guiHandler) {
+        assignedInputs.remove(guiHandler);
         variantsMap.remove(guiHandler);
+        displayedItems.remove(guiHandler);
     }
 
     public void setVariants(GuiHandler<CCCache> guiHandler, RecipeItemStack recipeItemStack) {
-        this.variantsMap.put(guiHandler, recipeItemStack.choices(guiHandler.getPlayer()));
+        boolean anvilResult = ingredient == 34 && assignedRecipe(guiHandler) instanceof CustomRecipeAnvil;
+        setVariants(guiHandler, recipeItemStack.choices(), recipeItemStack instanceof Ingredient && !anvilResult);
     }
 
     public void setVariants(GuiHandler<CCCache> guiHandler, List<StackReference> variants) {
-        if (variants != null) {
-            Iterator<StackReference> iterator = variants.iterator();
-            while (iterator.hasNext()) {
-                StackReference reference = iterator.next();
-                if (reference.identifier().flatMap(StackIdentifier::permission).map(perm -> guiHandler.getPlayer().hasPermission(perm)).orElse(true)) continue;
-                iterator.remove();
-            }
+        CustomRecipe<?> recipe = assignedRecipe(guiHandler);
+        setVariants(guiHandler, variants, recipe != null && IngredientAvailability.isIngredientButton(recipe, ingredient));
+    }
+
+    private CustomRecipe<?> assignedRecipe(GuiHandler<CCCache> handler) {
+        CCCache cache = handler.getCustomCache();
+        return recipeBookCluster ? cache.getRecipeBookCache().getCurrentRecipe() : cache.getCacheRecipeView().getRecipe().orElse(null);
+    }
+
+    private void setVariants(GuiHandler<CCCache> guiHandler, List<StackReference> variants, boolean input) {
+        List<StackReference> visible = variants == null ? List.of() : variants.stream()
+                .filter(Objects::nonNull)
+                .filter(reference -> canView(guiHandler.getPlayer(), reference))
+                .toList();
+        variantsMap.put(guiHandler, visible);
+        displayedItems.remove(guiHandler);
+        if (input) {
+            assignedInputs.add(guiHandler);
+        } else {
+            assignedInputs.remove(guiHandler);
         }
-        this.variantsMap.put(guiHandler, variants);
+        removeTask(guiHandler);
+        setTiming(guiHandler, 0);
     }
 
     public void removeTask(GuiHandler<CCCache> guiHandler) {

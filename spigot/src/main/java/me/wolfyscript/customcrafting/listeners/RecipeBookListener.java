@@ -23,15 +23,19 @@
 package me.wolfyscript.customcrafting.listeners;
 
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
+import com.wolfyscript.utilities.bukkit.gui.GUIInventoryHolder;
 import me.wolfyscript.customcrafting.CustomCrafting;
+import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeBook;
 import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeView;
 import me.wolfyscript.customcrafting.recipes.ICustomVanillaRecipe;
-import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
+import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.CraftingInventory;
@@ -40,7 +44,7 @@ import java.util.Objects;
 
 public class RecipeBookListener implements Listener {
 
-    private CustomCrafting customCrafting;
+    private final CustomCrafting customCrafting;
 
     public RecipeBookListener(CustomCrafting customCrafting) {
         this.customCrafting = customCrafting;
@@ -51,11 +55,18 @@ public class RecipeBookListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     private void onClickBottomInv(InventoryClickEvent event) {
-        if (event.getInventory() instanceof GUIInventory<?> inventory && Objects.equals(event.getClickedInventory(), event.getView().getBottomInventory())) {
-            String namespace = inventory.getWindow().getNamespacedKey().getNamespace();
-            if (Objects.equals(namespace, ClusterRecipeBook.KEY) || Objects.equals(namespace, ClusterRecipeView.KEY)) {
-                event.setCancelled(true);
-            }
+        if (!(event.getWhoClicked() instanceof Player player)
+                || !(event.getInventory().getHolder() instanceof GUIInventoryHolder<?> holder)
+                || !Objects.equals(event.getClickedInventory(), event.getView().getBottomInventory())) return;
+        String namespace = holder.window().getNamespacedKey().getNamespace();
+        if (!namespace.equals(ClusterRecipeBook.KEY) && !namespace.equals(ClusterRecipeView.KEY)) return;
+        event.setCancelled(true);
+        if (!customCrafting.getConfigHandler().getConfig().isRecipeBookNavigationInventoryClicksEnabled()) return;
+        ClickType click = event.getClick();
+        if (click != ClickType.LEFT && click != ClickType.RIGHT) return;
+        GuiHandler<CCCache> handler = customCrafting.getApi().getInventoryAPI(CCCache.class).getGuiHandler(player);
+        if (handler == holder.guiHandler()) {
+            ClusterRecipeBook.openItem(customCrafting, handler, event.getInventory(), event.getCurrentItem(), click == ClickType.RIGHT);
         }
     }
 

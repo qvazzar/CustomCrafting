@@ -33,6 +33,7 @@ import me.wolfyscript.customcrafting.gui.recipebook.ClusterRecipeBook;
 import me.wolfyscript.utilities.api.WolfyUtilities;
 import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.util.NamespacedKey;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -52,7 +53,7 @@ public class EliteWorkbenchListener implements Listener {
         this.api = api;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent event) {
         if (!event.useInteractedBlock().equals(Event.Result.DENY) && event.getAction().equals(Action.RIGHT_CLICK_BLOCK) && !event.getPlayer().isSneaking()) {
             var block = event.getClickedBlock();
@@ -61,8 +62,7 @@ public class EliteWorkbenchListener implements Listener {
             }
             api.getCore().getPersistentStorage().getOrCreateWorldStorage(block.getWorld()).getBlock(block.getLocation())
                 .flatMap(blockData -> blockData.getData(CustomItemBlockData.ID, CustomItemBlockData.class))
-                .flatMap(CustomItemBlockData::getCustomItem)
-                .ifPresent(customItem -> customItem.getData(EliteCraftingTableSettings.class).ifPresent(settings -> {
+                .ifPresent(blockData -> blockData.getCustomItem().ifPresent(customItem -> customItem.getData(EliteCraftingTableSettings.class).ifPresent(settings -> {
                     if (settings.isEnabled()) {
                         event.setCancelled(true);
                         GuiHandler<CCCache> guiHandler = api.getInventoryAPI(CCCache.class).getGuiHandler(event.getPlayer());
@@ -70,6 +70,7 @@ public class EliteWorkbenchListener implements Listener {
                         if (size < 2 || size > 6) return;
                         finish(guiHandler.getCustomCache(), event.getPlayer());
                         CacheEliteCraftingTable table = new CacheEliteCraftingTable();
+                        table.getSession().bind(block, blockData);
                         table.setCustomItem(customItem);
                         table.setSettings(settings);
                         table.setCurrentGridSize((byte) size);
@@ -77,7 +78,7 @@ public class EliteWorkbenchListener implements Listener {
                         guiHandler.getCustomCache().setEliteWorkbench(table);
                         guiHandler.openWindow(new NamespacedKey(EliteCraftingCluster.KEY, "crafting_grid" + size));
                     }
-                }));
+                })));
         }
     }
 
@@ -93,6 +94,12 @@ public class EliteWorkbenchListener implements Listener {
             if (EliteCraftingCluster.KEY.equals(cluster)) {
                 if (handler.getWindow() != holder.window() || table == null || !table.getSession().openGrid(event.getInventory())) {
                     event.setCancelled(true);
+                } else if (table.getSession().hasPendingAutofill() && api.getInventoryAPI(CCCache.class).getPlugin() instanceof CustomCrafting plugin) {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (cache.getEliteWorkbench() == table && player.getOpenInventory().getTopInventory().equals(event.getInventory())) {
+                            table.getSession().applyPendingAutofill(player.getOpenInventory());
+                        }
+                    });
                 } else {
                     cache.getRecipeBookCache().setEliteCraftingTable(null);
                 }

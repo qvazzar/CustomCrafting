@@ -69,6 +69,8 @@ public class ReloadSubCommand extends AbstractSubCommand {
         WolfyUtilities api = customCrafting.getApi();
         var configHandler = customCrafting.getConfigHandler();
 
+        customCrafting.getRecipeSearchDialog().endSessions();
+
         CompletableFuture<Boolean> chain = CompletableFuture.runAsync(() -> {
             // Phase 1: Languages + Config (I/O, async-safe)
             sendMessage(sender, "Unloading Languages...");
@@ -91,9 +93,10 @@ public class ReloadSubCommand extends AbstractSubCommand {
                 // Phase 3: Apply the loaded data (main thread) and reset the GUIs
                 sendMessage(sender, "Syncing recipes to players...");
                 DataHandler dataHandler = customCrafting.getDataHandler();
+                customCrafting.getRecipeSearchDialog().endSessions();
                 dataHandler.removeMissingLoadedItems();
                 RegistryRecipes.ApplyResult result = dataHandler.applyLoadedRecipes();
-                configHandler.getRecipeBookConfig().index(customCrafting);
+                dataHandler.refreshRecipeBook();
 
                 sendMessage(sender, "Reloading GUIs");
                 var invAPI = api.getInventoryAPI(CCCache.class);

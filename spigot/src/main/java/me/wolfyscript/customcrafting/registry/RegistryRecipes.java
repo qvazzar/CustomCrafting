@@ -48,6 +48,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -70,6 +71,7 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
     private final Map<String, List<String>> FOLDERS = new HashMap<>();
     private final Set<String> GROUPS = new HashSet<>();
     private final Map<NamespacedKey, VerificationResult<? extends CustomRecipe<?>>> unavailableRecipes = new ConcurrentHashMap<>();
+    private final AtomicLong revision = new AtomicLong();
 
     RegistryRecipes(CustomCrafting customCrafting, Registries registries) {
         super(new NamespacedKey(customCrafting, "recipe/recipes"), registries);
@@ -118,13 +120,19 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
      * Of course, you could check if the specific caches must be cleared, but that would be at the cost of register/remove performance.<br>
      * (Most servers have a fixed set of recipes that they use and don't frequently change in production... well at least they shouldn't)
      *
-     * @param keys The key of the recipe that caused the reset.
+     * @param keys The recipe keys whose namespaces changed, or no keys to clear all namespace caches.
      */
     private void updateCache(NamespacedKey... keys) {
-        for (NamespacedKey key : keys) {
-            BY_NAMESPACE.remove(key.getNamespace());
-            FOLDERS.remove(key.getNamespace());
-            BY_NAMESPACE_AND_DIR.remove(key.getNamespace());
+        if (keys.length == 0) {
+            BY_NAMESPACE.clear();
+            FOLDERS.clear();
+            BY_NAMESPACE_AND_DIR.clear();
+        } else {
+            for (NamespacedKey key : keys) {
+                BY_NAMESPACE.remove(key.getNamespace());
+                FOLDERS.remove(key.getNamespace());
+                BY_NAMESPACE_AND_DIR.remove(key.getNamespace());
+            }
         }
         BY_GROUP.clear();
         NAMESPACES.clear();
@@ -138,6 +146,15 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         for (RecipeType.Container<? extends CustomRecipe<?>> container : RecipeType.Container.values()) {
             BY_RECIPE_TYPE_CONTAINER.put(container, values().stream().filter(container::isInstance).toList());
         }
+        revision.incrementAndGet();
+    }
+
+    /**
+     * @return The current revision of the recipe registry caches.
+     * @since 4.19.1.4-ELY
+     */
+    public long getRevision() {
+        return revision.get();
     }
 
     public synchronized void bulkRegister(List<CustomRecipe<?>> recipes) {
@@ -173,6 +190,7 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
         this.map.remove(namespacedKey);
         super.register(namespacedKey, value);
+        revision.incrementAndGet();
         scheduleBukkitRecipe(value);
     }
 
@@ -201,6 +219,7 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         Preconditions.checkArgument(!namespacedKey.getNamespace().equalsIgnoreCase("minecraft"), "Invalid NamespacedKey! Cannot register recipe under minecraft namespace!");
         this.map.remove(namespacedKey);
         super.register(namespacedKey, value);
+        revision.incrementAndGet();
     }
 
     /**
@@ -299,12 +318,14 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
         var loader = customCrafting.getDataHandler().getActiveLoader();
         var availableAgain = new ArrayList<CustomRecipe<?>>();
         int unavailableAmount = 0;
+        boolean availabilityChanged = false;
         for (CustomRecipe<?> recipe : recipes) {
             var namespacedKey = recipe.getNamespacedKey();
             Optional<VerificationResult<CustomRecipe<?>>> validation = ResourceLoader.validateRecipe(recipe);
             if (validation.isPresent() && validation.get().type() == VerificationResult.ResultType.INVALID) {
                 var result = validation.get();
                 boolean newlyUnavailable = unavailableRecipes.put(namespacedKey, result) == null;
+                availabilityChanged |= newlyUnavailable;
                 loader.markInvalid(result);
                 // The Bukkit recipes of a recipe that is still unavailable were already removed, so only touch Bukkit for newly unavailable recipes.
                 if (newlyUnavailable && recipe instanceof ICustomVanillaRecipe<?>) {
@@ -315,7 +336,11 @@ public final class RegistryRecipes extends RegistrySimple<CustomRecipe<?>> {
             } else if (unavailableRecipes.remove(namespacedKey) != null) {
                 loader.unmarkInvalid(namespacedKey);
                 availableAgain.add(recipe);
+                availabilityChanged = true;
             }
+        }
+        if (availabilityChanged) {
+            revision.incrementAndGet();
         }
         customCrafting.getLogger().info(String.format("Checked %d recipes: %d are unavailable to players", recipes.size(), unavailableAmount));
         return availableAgain;

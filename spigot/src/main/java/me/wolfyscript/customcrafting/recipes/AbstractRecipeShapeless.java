@@ -208,14 +208,18 @@ public abstract class AbstractRecipeShapeless<C extends AbstractRecipeShapeless<
         final IngredientData[] dataArray = new IngredientData[ingredients.size()];
         final ItemStack[] matrix = matrixData.getItems();
         final IntList selectedSlots = new IntArrayList(matrix.length);
-        final int[] checkedIndicesPerSlot = new int[matrix.length];
+        final long[] checkedIndicesPerSlot = new long[matrix.length];
+        // Keep calling the existing protected hook when it can represent every ingredient.
+        final boolean fitsIntegerMask = ingredients.size() <= Integer.SIZE;
 
         for (int i = 0; i < matrix.length; ) { //First we go through all the items in the grid.
-            final int checkedIndices = checkedIndicesPerSlot[i];
-            final int recipeSlot = checkIngredient(i, matrixData, selectedSlots, checkedIndices, dataArray, matrix[i]); //Get the slot of the ingredient or -1 if non is found.
+            final long checkedIndices = checkedIndicesPerSlot[i];
+            final int recipeSlot = fitsIntegerMask
+                    ? checkIngredient(i, matrixData, selectedSlots, (int) checkedIndices, dataArray, matrix[i])
+                    : checkIngredientWithMask(i, matrixData, selectedSlots, checkedIndices, dataArray, matrix[i]);
             if (recipeSlot == -1) {
                 // Invalid ingredient. Does not match current matrix stack.
-                if (i == 0 || Integer.bitCount(checkedIndices) == indexes.size()) { //We can directly end the check if it fails for the first slot.
+                if (i == 0 || Long.bitCount(checkedIndices) == indexes.size()) { //We can directly end the check if it fails for the first slot.
                     return Optional.empty();
                 }
                 if (selectedSlots.size() > i) {
@@ -228,7 +232,7 @@ public abstract class AbstractRecipeShapeless<C extends AbstractRecipeShapeless<
             } else {
                 selectedSlots.add(recipeSlot); //Add the newly found slot to the used slots.
             }
-            checkedIndicesPerSlot[i] = checkedIndices | (1<<recipeSlot); // Ingredient matches current matrix stack, goto next slot. Set bit in bitmap for recipe slot
+            checkedIndicesPerSlot[i] = checkedIndices | (1L << recipeSlot); // Ingredient matches current matrix stack, goto next slot. Set bit in bitmap for recipe slot
             i++;
         }
         if ((selectedSlots.size() == ingredients.size())) {
@@ -259,8 +263,12 @@ public abstract class AbstractRecipeShapeless<C extends AbstractRecipeShapeless<
      * @return The ingredient index that matches this position.
      */
     protected int checkIngredient(int pos, CraftManager.MatrixData matrixData, List<Integer> selectedSlots, Integer checkedIndices, IngredientData[] dataArray, ItemStack item) {
+        return checkIngredientWithMask(pos, matrixData, selectedSlots, Integer.toUnsignedLong(checkedIndices), dataArray, item);
+    }
+
+    private int checkIngredientWithMask(int pos, CraftManager.MatrixData matrixData, List<Integer> selectedSlots, long checkedIndices, IngredientData[] dataArray, ItemStack item) {
         for (int key : indexes) {
-            if (!selectedSlots.contains(key) && (checkedIndices & (1<<key)) == 0) { // Check if the ingredient was already checked
+            if (!selectedSlots.contains(key) && (checkedIndices & (1L << key)) == 0) { // Check if the ingredient was already checked
                 final var ingredient = ingredients.get(key);
                 final var checkResult = ingredient.checkChoices(item, isCheckNBT());
                 if (checkResult.isPresent()) {

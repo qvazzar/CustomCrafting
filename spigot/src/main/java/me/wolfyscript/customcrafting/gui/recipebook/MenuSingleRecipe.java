@@ -38,8 +38,8 @@ import me.wolfyscript.utilities.api.inventory.gui.GuiHandler;
 import me.wolfyscript.utilities.api.inventory.gui.GuiUpdate;
 import me.wolfyscript.utilities.api.nms.inventory.GUIInventory;
 import me.wolfyscript.utilities.util.NamespacedKey;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.InventoryView;
 import org.jetbrains.annotations.Nullable;
 
@@ -59,7 +59,8 @@ public class MenuSingleRecipe extends CCWindow {
     }
     @Override
     public Component onUpdateTitle(Player player, @Nullable GUIInventory<CCCache> inventory, GuiHandler<CCCache> guiHandler) {
-        Optional<CustomRecipe<?>> recipeOptional = guiHandler.getCustomCache().getCacheRecipeView().getRecipe();
+        Optional<CustomRecipe<?>> recipeOptional = guiHandler.getCustomCache().getCacheRecipeView().getRecipe()
+                .filter(recipe -> customCrafting.getRecipeBookIndex().visible(player, recipe, null));
         if (recipeOptional.isPresent()) {
             CustomRecipe<?> customRecipe = recipeOptional.get();
             final TagResolver papiResolver = TagResolverUtil.papi(player);
@@ -76,8 +77,10 @@ public class MenuSingleRecipe extends CCWindow {
 
     @Override
     public void onUpdateAsync(GuiUpdate<CCCache> update) {
+        update.getGuiHandler().getCustomCache().getButtons(this).clear();
         super.onUpdateAsync(update);
-        Optional<CustomRecipe<?>> recipeOptional = update.getGuiHandler().getCustomCache().getCacheRecipeView().getRecipe();
+        Optional<CustomRecipe<?>> recipeOptional = update.getGuiHandler().getCustomCache().getCacheRecipeView().getRecipe()
+                .filter(recipe -> customCrafting.getRecipeBookIndex().visible(update.getPlayer(), recipe, null));
         if (recipeOptional.isPresent()) {
             CCPlayerData playerStore = PlayerUtil.getStore(update.getPlayer());
             NamespacedKey grayBtnKey = playerStore.getLightBackground();
@@ -90,9 +93,13 @@ public class MenuSingleRecipe extends CCWindow {
             CustomRecipe<?> customRecipe = recipeOptional.get();
             customRecipe.renderMenu(this, update);
         } else {
-            // If there is no recipe available, why is the menu open?
-            Bukkit.getScheduler().runTask(customCrafting, () -> update.getGuiHandler().close());
+            update.setButton(22, ClusterRecipeBook.NO_RESULTS);
         }
+    }
+
+    @Override
+    protected boolean interceptInteraction(GuiHandler<CCCache> handler, GUIInventory<CCCache> inventory, InventoryInteractEvent event) {
+        return ClusterRecipeBook.interceptMiddleClick(customCrafting, handler, inventory, event);
     }
 
     @Override

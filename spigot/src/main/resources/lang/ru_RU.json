@@ -19,6 +19,43 @@
     }
   },
   "recipe_book": {
+    "ingredients": {
+      "all_available": "<green>Все ингредиенты в наличии!</green>",
+      "available_count": "<green>- <ingredient> ×<amount> (✔)</green>",
+      "missing_count": "<red>- <ingredient> ×<amount> (-<missing>)</red>",
+      "unknown": "Неизвестный ингредиент",
+      "available": "<green>Ингредиент есть</green>",
+      "missing": "<red>Ингредиента не хватает</red>",
+      "optional": "<gray>Необязательный ингредиент</gray>"
+    },
+    "autofill": {
+      "missing": "<red>У вас не хватает ингредиентов для этого рецепта.</red>",
+      "space": "<red>Освободите место в инвентаре для предметов из сетки верстака.</red>",
+      "protected": "<yellow>Автозаполнение пропустило защищённые предметы. Возьмите обычные аналоги или используйте предметы вручную.</yellow>",
+      "conditions": "<red>Условия рецепта больше не выполнены.</red>",
+      "workbench": "<red>Исходный Elite-верстак больше недоступен.</red>",
+      "conflict": "<red>Не удалось подготовить выбранный рецепт. Предметы остались на своих местах.</red>"
+    },
+    "clear_history_dialog": {
+      "title": "Очистить вашу историю крафта?",
+      "submit": "Очистить историю",
+      "cancel": "Отмена"
+    },
+    "personal": {
+      "favorite_added": "<green>Рецепт добавлен в избранное.</green>",
+      "favorite_removed": "<green>Рецепт удалён из избранного.</green>",
+      "favorite_limit": "<yellow>Избранное заполнено. Удалите один рецепт, чтобы добавить новый.</yellow>",
+      "history_cleared": "<green>История крафта очищена.</green>",
+      "unavailable": "<red>Данные книги рецептов сейчас недоступны.</red>"
+    },
+    "search_dialog": {
+      "title": "Поиск рецептов",
+      "result": "Название предмета",
+      "ingredients": "Ингредиенты (через запятую)",
+      "category": "Категория",
+      "submit": "Найти",
+      "cancel": "Отмена"
+    },
     "filter_navigation": [
       "<grey>[<green>ЛКМ</green>] Следующая категория</grey>",
       "<grey>[<green>ПКМ</green>] Предыдущая категория</grey>"
@@ -3298,6 +3335,43 @@
     },
     "recipe_book": {
       "global_items": {
+        "home": {
+          "name": "<gold><b>На главную</b></gold>"
+        },
+        "search": {
+          "name": "<gold><b>Поиск рецептов</b></gold>"
+        },
+        "favorites": {
+          "name": "<gold><b>Избранное</b></gold>",
+          "lore": [
+            "<gray>Shift + ПКМ по рецепту удаляет его из избранного.</gray>"
+          ]
+        },
+        "history": {
+          "name": "<gold><b>История крафта</b></gold>"
+        },
+        "clear_history": {
+          "name": "<red><b>Очистить историю крафта</b></red>"
+        },
+        "availability": {
+          "name": "<gold><b>Ингредиенты</b></gold>"
+        },
+        "autofill": {
+          "name": "<gold><b>Заполнить Elite-верстак</b></gold>",
+          "lore": [
+            "<gray>ЛКМ заполняет один комплект.</gray>",
+            "<gray>Shift + ЛКМ заполняет максимум комплектов, если эта функция включена.</gray>"
+          ]
+        },
+        "add_favorite": {
+          "name": "<gold><b>Добавить в избранное</b></gold>"
+        },
+        "remove_favorite": {
+          "name": "<gold><b>Удалить из избранного</b></gold>"
+        },
+        "no_results": {
+          "name": "<gray>Подходящие рецепты не найдены</gray>"
+        },
         "conditions": {
           "world_time": {
             "name": "<gold><b>» Мировое время «</b></gold>",
@@ -3469,14 +3543,14 @@
         "back_to_list": {
           "name": "<grey>\u27A6</grey> <yellow><b>Назад</b></yellow>",
           "lore": [
-            "<green>ЛКМ</green> <grey>»</grey> <yellow>Предыдущий рецепт</yellow>",
-            "<green>ПКМ</green> <grey>»</grey> <yellow>Список рецептов</yellow>",
-            "<green>Shift+Нажатие</green> <grey>»</grey> <yellow>Закрыть книгу</yellow>"
+            "<green>ЛКМ</green> <grey>»</grey> <yellow>Назад</yellow>",
+            "<green>ПКМ</green> <grey>»</grey> <yellow>Выйти из книги</yellow>"
           ]
         }
       },
       "main_menu": {
         "gui_name": "<dark_grey><b>Книга рецептов</b></dark_grey>",
+        "elite_title": "<title> (<size>×<size>)",
         "items": {
           "elite_workbench": {
             "name": "<gold>Рецепты для элитного верстака</gold>"
@@ -3529,6 +3603,11 @@
       },
       "category_overview": {
         "gui_name": "<category_name>",
+        "favorites_title": "Избранное",
+        "history_title": "История крафта",
+        "search_title": "Результаты поиска",
+        "uses_title": "Рецепты с этим предметом",
+        "obtaining_title": "Рецепты получения предмета",
         "items": {
         }
       }

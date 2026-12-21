@@ -26,6 +26,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import java.util.HashMap;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -125,6 +127,49 @@ class WorkbenchSessionTest {
         verify(storage).addItem(copy);
         assertFalse(session.openGrid(cancelled));
         assertFalse(session.isOpening(cancelled));
+    }
+
+    @Test
+    void pendingTransferRunsOnceAndOnlyForTheOwnedGrid() {
+        Consumer<InventoryView> transfer = mock();
+        Inventory book = mock();
+        Inventory resumed = mock();
+        InventoryView view = mock();
+        when(view.getTopInventory()).thenReturn(resumed);
+        session.openBook(book, contents);
+        assertTrue(session.requestAutofill(transfer));
+        assertFalse(session.requestAutofill(transfer));
+        session.applyPendingAutofill(view);
+        verifyNoMoreInteractions(transfer);
+
+        assertTrue(session.render(resumed, layout));
+        assertTrue(session.openGrid(resumed));
+        session.applyPendingAutofill(view);
+        session.applyPendingAutofill(view);
+
+        verify(transfer).accept(view);
+        verifyNoMoreInteractions(transfer);
+        assertFalse(session.hasPendingAutofill());
+    }
+
+    @Test
+    void cancellingThePendingTransferReturnsTheOldGrid() {
+        Consumer<InventoryView> transfer = mock();
+        Inventory book = mock();
+        Inventory resumed = mock();
+        InventoryView view = mock();
+        when(view.getTopInventory()).thenReturn(resumed);
+        session.openBook(book, contents);
+        assertTrue(session.requestAutofill(transfer));
+        assertTrue(session.render(resumed, layout));
+
+        session.finish(player, contents, detach);
+        session.applyPendingAutofill(view);
+
+        assertFalse(session.openGrid(resumed));
+        assertFalse(session.hasPendingAutofill());
+        verifyNoMoreInteractions(transfer);
+        verify(storage).addItem(copy);
     }
 
     @Test

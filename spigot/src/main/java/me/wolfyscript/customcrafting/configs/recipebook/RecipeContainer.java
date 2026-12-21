@@ -25,9 +25,8 @@ package me.wolfyscript.customcrafting.configs.recipebook;
 import com.wolfyscript.utilities.bukkit.world.items.reference.StackReference;
 import me.wolfyscript.customcrafting.CustomCrafting;
 import me.wolfyscript.customcrafting.data.cache.CacheEliteCraftingTable;
-import me.wolfyscript.customcrafting.recipes.*;
-import me.wolfyscript.customcrafting.recipes.conditions.Conditions;
-import me.wolfyscript.customcrafting.recipes.conditions.EliteWorkbenchCondition;
+import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
+import me.wolfyscript.customcrafting.recipes.CustomRecipe;
 import me.wolfyscript.customcrafting.registry.RegistryRecipes;
 import me.wolfyscript.utilities.util.NamespacedKey;
 import org.bukkit.Material;
@@ -37,21 +36,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 public class RecipeContainer implements Comparable<RecipeContainer> {
 
     private final RecipeContainerType type;
-    private final RegistryRecipes recipes;
+    private final CustomCrafting customCrafting;
     private final List<CustomRecipe<?>> cachedRecipes;
-    //private final Map<UUID, List<ICustomRecipe<?, ?>>> cachedPlayerRecipes = new HashMap<>();
-    private final Map<UUID, List<ItemStack>> cachedPlayerItemStacks = new HashMap<>();
 
     private final String group;
     private final NamespacedKey recipe;
 
     public RecipeContainer(CustomCrafting customCrafting, String group) {
-        this.recipes = customCrafting.getRegistries().getRecipes();
+        this.customCrafting = customCrafting;
+        RegistryRecipes recipes = customCrafting.getRegistries().getRecipes();
         this.type = RecipeContainerType.GROUP;
         this.group = group;
         this.recipe = null;
@@ -59,7 +56,8 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
     }
 
     public RecipeContainer(CustomCrafting customCrafting, NamespacedKey recipe) {
-        this.recipes = customCrafting.getRegistries().getRecipes();
+        this.customCrafting = customCrafting;
+        RegistryRecipes recipes = customCrafting.getRegistries().getRecipes();
         this.type = RecipeContainerType.RECIPE;
         this.group = null;
         this.recipe = recipe;
@@ -67,8 +65,14 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
     }
 
     public RecipeContainer(CustomCrafting customCrafting, CustomRecipe<?> recipe) {
-        this.recipes = customCrafting.getRegistries().getRecipes();
-        if (recipe.getGroup().isEmpty()) {
+        this(customCrafting, recipe, true);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public RecipeContainer(CustomCrafting customCrafting, CustomRecipe<?> recipe, boolean groupVariants) {
+        this.customCrafting = customCrafting;
+        RegistryRecipes recipes = customCrafting.getRegistries().getRecipes();
+        if (!groupVariants || recipe.getGroup().isEmpty()) {
             this.type = RecipeContainerType.RECIPE;
             this.recipe = recipe.getNamespacedKey();
             this.group = null;
@@ -86,7 +90,15 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
      * @return The recipes of this container the player has access to.
      */
     public List<CustomRecipe<?>> getRecipes(Player player) {
-        return recipes.filterAvailable(cachedRecipes.stream()).filter(recipe -> recipe.checkCondition("permission", Conditions.Data.of(player))).collect(Collectors.toList()); //Possible strict caching in the future?! return cachedPlayerRecipes.computeIfAbsent(player.getUniqueId(), uuid -> Registry.RECIPES.getAvailable(cachedRecipes, player));
+        return getRecipes(player, null, null);
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public List<CustomRecipe<?>> getRecipes(Player player, @Nullable CacheEliteCraftingTable table, @Nullable CategoryFilter filter) {
+        return cachedRecipes.stream()
+                .filter(recipe -> customCrafting.getRecipeBookIndex().visible(player, recipe, table))
+                .filter(recipe -> filter == null || filter.matches(recipe, group, player))
+                .toList();
     }
 
     /**
@@ -96,7 +108,7 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
      * @return True if the player can view the container.
      */
     public boolean canView(Player player) {
-        return cachedRecipes.stream().anyMatch(recipe1 -> !recipe1.isHidden() && !recipe1.isDisabled() && recipe1.checkCondition("permission", Conditions.Data.of(player)));
+        return !getRecipes(player).isEmpty();
     }
 
     public @Nullable String getGroup() {
@@ -108,28 +120,15 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
     }
 
     public boolean isValid(Set<Material> materials) {
-        return materials.isEmpty() || cachedRecipes.stream().anyMatch(recipe1 -> recipe1.getResult().choices().stream().anyMatch(reference -> materials.contains(reference.referencedStack().getType())));
+        return materials.isEmpty() || cachedRecipes.stream().filter(Objects::nonNull)
+                .flatMap(recipe -> recipe.recipeBookStacks().stream())
+                .map(StackReference::referencedStack)
+                .filter(Objects::nonNull)
+                .anyMatch(stack -> materials.contains(stack.getType()));
     }
 
     public boolean isValid(CacheEliteCraftingTable cacheEliteCraftingTable) {
-        return cachedRecipes.parallelStream().anyMatch(cachedRecipe -> {
-            if (cachedRecipe instanceof CraftingRecipe<?, ?> && (RecipeType.Container.ELITE_CRAFTING.isInstance(cachedRecipe) || cacheEliteCraftingTable.isAdvancedCraftingRecipes())) {
-                if (RecipeType.Container.ELITE_CRAFTING.isInstance(cachedRecipe)) {
-                    Conditions conditions = cachedRecipe.getConditions();
-                    if (conditions.has(EliteWorkbenchCondition.KEY) && !conditions.getByType(EliteWorkbenchCondition.class).getEliteWorkbenches().contains(cacheEliteCraftingTable.getCustomItem().getNamespacedKey())) {
-                        return false;
-                    }
-                    if (cachedRecipe instanceof AbstractRecipeShapeless<?, ?> shapeless) {
-                        return shapeless.getIngredients().size() <= cacheEliteCraftingTable.getCurrentGridSize() * cacheEliteCraftingTable.getCurrentGridSize();
-                    } else {
-                        CraftingRecipeEliteShaped recipe1 = (CraftingRecipeEliteShaped) cachedRecipe;
-                        return recipe1.getShape().length <= cacheEliteCraftingTable.getCurrentGridSize() && recipe1.getShape()[0].length() <= cacheEliteCraftingTable.getCurrentGridSize();
-                    }
-                }
-                return true;
-            }
-            return false;
-        });
+        return cachedRecipes.stream().anyMatch(recipe -> customCrafting.getRecipeBookIndex().compatible(recipe, cacheEliteCraftingTable));
     }
 
     public String getValue() {
@@ -137,12 +136,36 @@ public class RecipeContainer implements Comparable<RecipeContainer> {
     }
 
     public List<ItemStack> getDisplayItems(Player player) {
-        return cachedPlayerItemStacks.computeIfAbsent(player.getUniqueId(), uuid -> getRecipes(player).stream()
-                .flatMap(recipe1 -> recipe1.recipeBookStacks().stream())
-                .map(StackReference::referencedStack)
-                .distinct()
-                .toList()
-        );
+        return getRecipes(player).stream().flatMap(recipe -> displayItems(recipe, player).stream()).distinct().toList();
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public static List<ItemStack> displayItems(CustomRecipe<?> recipe, Player player) {
+        return displayResults(recipe, player).stream().map(DisplayResult::stack).toList();
+    }
+
+    /**
+     * Binds each displayed stack to the recipe result that produced it.
+     *
+     * @since 4.19.1.4-ELY
+     */
+    public static List<DisplayResult> displayResults(CustomRecipe<?> recipe, Player player) {
+        Map<ItemStack, DisplayResult> results = new LinkedHashMap<>();
+        for (StackReference reference : recipe.recipeBookStacks()) {
+            if (!RecipeBookIndex.canViewItem(reference, player)) continue;
+            ItemStack stack = reference.referencedStack();
+            if (stack != null && !stack.isEmpty()) {
+                results.putIfAbsent(stack, new DisplayResult(reference, stack));
+            }
+        }
+        return List.copyOf(results.values());
+    }
+
+    /** @since 4.19.1.4-ELY */
+    public record DisplayResult(StackReference reference, ItemStack stack) {
+        public boolean canView(Player player) {
+            return RecipeBookIndex.canViewItem(reference, player);
+        }
     }
 
     @Override

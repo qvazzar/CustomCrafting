@@ -36,6 +36,7 @@ import me.wolfyscript.customcrafting.data.CCCache;
 import me.wolfyscript.customcrafting.data.CCPlayerData;
 import me.wolfyscript.customcrafting.data.patreon.Patreon;
 import me.wolfyscript.customcrafting.data.persistent.CauldronBlockData;
+import me.wolfyscript.customcrafting.data.recipebook.RecipeBookDataService;
 import me.wolfyscript.customcrafting.gui.cauldron.CauldronWorkstationCluster;
 import me.wolfyscript.customcrafting.gui.elite_crafting.EliteCraftingCluster;
 import me.wolfyscript.customcrafting.gui.item_creator.ClusterItemCreator;
@@ -56,6 +57,8 @@ import me.wolfyscript.customcrafting.listeners.cooking.FurnaceListener;
 import me.wolfyscript.customcrafting.listeners.crafting.CraftListener;
 import me.wolfyscript.customcrafting.listeners.crafting.CrafterListener;
 import me.wolfyscript.customcrafting.listeners.smithing.SmithingListener;
+import me.wolfyscript.customcrafting.recipebook.RecipeBookIndex;
+import me.wolfyscript.customcrafting.recipebook.RecipeSearchDialog;
 import me.wolfyscript.customcrafting.recipes.RecipeType;
 import me.wolfyscript.customcrafting.recipes.anvil.RepairTask;
 import me.wolfyscript.customcrafting.recipes.anvil.RepairTaskDefault;
@@ -90,6 +93,7 @@ import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.time.Clock;
 
 @JsonIncludeProperties(/* Do not include properties because it is injected and there is no need to serialize this class! */)
 public class CustomCrafting extends JavaPlugin {
@@ -126,6 +130,9 @@ public class CustomCrafting extends JavaPlugin {
     //File Handlers to load, save or edit data
     private ConfigHandler configHandler;
     private DataHandler dataHandler;
+    private RecipeBookDataService recipeBookData;
+    private RecipeBookIndex recipeBookIndex;
+    private RecipeSearchDialog recipeSearchDialog;
     //Network
     private final UpdateChecker updateChecker;
     //Compatibility
@@ -292,6 +299,13 @@ public class CustomCrafting extends JavaPlugin {
         this.configHandler = new ConfigHandler(this);
         this.configHandler.load();
 
+        this.recipeBookData = new RecipeBookDataService(
+                getDataFolder().toPath().resolve("recipe-book.db"), getLogger(), Clock.systemUTC());
+        this.recipeBookData.initialize();
+        this.recipeBookIndex = new RecipeBookIndex(this);
+        this.recipeSearchDialog = new RecipeSearchDialog(this);
+        Bukkit.getOnlinePlayers().forEach(player -> this.recipeBookData.join(player.getUniqueId()));
+
         writeBanner();
         this.patreon.initialize();
         this.patreon.printPatreonCredits();
@@ -319,10 +333,41 @@ public class CustomCrafting extends JavaPlugin {
     @Override
     public void onDisable() {
         try {
+            if (recipeSearchDialog != null) {
+                recipeSearchDialog.endSessions();
+            }
             configHandler.save();
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            if (recipeBookData != null) {
+                recipeBookData.close();
+            }
         }
+    }
+
+    /**
+     * @return the service that stores favorites and crafting history
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeBookDataService getRecipeBookData() {
+        return recipeBookData;
+    }
+
+    /**
+     * @return the index of recipes available to the recipe book
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeBookIndex getRecipeBookIndex() {
+        return recipeBookIndex;
+    }
+
+    /**
+     * @return the recipe book search dialog
+     * @since 4.19.1.4-ELY
+     */
+    public RecipeSearchDialog getRecipeSearchDialog() {
+        return recipeSearchDialog;
     }
 
     private void writeBanner() {
@@ -354,6 +399,7 @@ public class CustomCrafting extends JavaPlugin {
         pM.registerEvents(new GrindStoneListener(this), this);
         pM.registerEvents(new BrewingStandListener(api, this), this);
         pM.registerEvents(new RecipeBookListener(this), this);
+        pM.registerEvents(recipeSearchDialog, this);
         pM.registerEvents(new SmithingListener(this), this);
         pM.registerEvents(new CampfireListener(this), this);
         var recipeSynchronizationListener = new RecipeSynchronizationListener(this);

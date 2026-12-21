@@ -37,6 +37,13 @@ import java.util.function.Function;
 
 public class MainConfig extends YamlConfiguration {
 
+    private static final String RECIPE_BOOK_FEATURES = "recipe_book.features.";
+    private static final int DEFAULT_RECIPE_BOOK_QUERY_LENGTH = 64;
+    private static final int DEFAULT_RECIPE_BOOK_FAVORITES_LIMIT = 90;
+    private static final int DEFAULT_RECIPE_BOOK_HISTORY_LIMIT = 45;
+    private static final int DEFAULT_RECIPE_BOOK_NAVIGATION_DEPTH = 32;
+    private static final double DEFAULT_RECIPE_BOOK_WORKBENCH_DISTANCE = 8.0;
+
     public MainConfig(ConfigAPI configAPI, CustomCrafting customCrafting) {
         super(configAPI, customCrafting.getDataFolder().getPath(), "config", "", "config", false);
     }
@@ -51,7 +58,20 @@ public class MainConfig extends YamlConfiguration {
     }
 
     public String getRecipeBookTypeName(RecipeType<?> recipeType) {
-        return getString("recipe_book.recipe_type_titles." + recipeType.getId());
+        String id = recipeType.getId();
+        return resolveRecipeBookTypeName(id, getString("recipe_book.recipe_type_titles." + id));
+    }
+
+    static String resolveRecipeBookTypeName(String id, String configured) {
+        String legacy = switch (id) {
+            case "elite_crafting_shaped" -> "<translate:recipe.type.crafting.elite_crafting_shaped>";
+            case "elite_crafting_shapeless" -> "<translate:recipe.type.crafting.crafting_shaped>";
+            default -> null;
+        };
+        if (legacy != null && (configured == null || configured.isBlank() || legacy.equals(configured.strip()))) {
+            return "<translate:recipe.type.elite_crafting." + id + ">";
+        }
+        return configured;
     }
 
     public boolean isGUIDrawBackground() {
@@ -109,6 +129,124 @@ public class MainConfig extends YamlConfiguration {
 
     public void setRecipeBookKeepLastOpen(boolean keepLastOpen) {
         set("recipe_book.keep_last_open", keepLastOpen);
+    }
+
+    /**
+     * @return whether recipe book search is enabled
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookSearchEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "search", true);
+    }
+
+    /**
+     * @return whether displaying recipe uses is enabled
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookUsesEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "uses", true);
+    }
+
+    /**
+     * @return whether recipe book favorites are enabled
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookFavoritesEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "favorites", true);
+    }
+
+    /**
+     * @return whether recipe book crafting history is enabled
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookHistoryEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "history", true);
+    }
+
+    /**
+     * @return whether the recipe book shows missing ingredients
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookMissingIngredientsEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "missing-ingredients", true);
+    }
+
+    /**
+     * @return whether recipe book autofill is enabled
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookAutofillEnabled() {
+        return getBoolean(RECIPE_BOOK_FEATURES + "autofill", true);
+    }
+
+    /**
+     * @return the maximum permitted length of a search query
+     * @since 4.19.1.4-ELY
+     */
+    public int getRecipeBookMaxQueryLength() {
+        return getPositiveInt("recipe_book.search.max-query-length", DEFAULT_RECIPE_BOOK_QUERY_LENGTH);
+    }
+
+    /**
+     * @return the maximum number of visible favorites
+     * @since 4.19.1.4-ELY
+     */
+    public int getRecipeBookFavoritesLimit() {
+        return getPositiveInt("recipe_book.limits.favorites", DEFAULT_RECIPE_BOOK_FAVORITES_LIMIT);
+    }
+
+    /**
+     * @return the number of recent recipes retained per player
+     * @since 4.19.1.4-ELY
+     */
+    public int getRecipeBookHistoryLimit() {
+        return getPositiveInt("recipe_book.limits.history", DEFAULT_RECIPE_BOOK_HISTORY_LIMIT);
+    }
+
+    /**
+     * @return the maximum number of entries in the recipe book navigation stack
+     * @since 4.19.1.4-ELY
+     */
+    public int getRecipeBookNavigationMaxDepth() {
+        return getPositiveInt("recipe_book.navigation.max-depth", DEFAULT_RECIPE_BOOK_NAVIGATION_DEPTH);
+    }
+
+    /**
+     * @return whether inventory items can be clicked to navigate the recipe book
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookNavigationInventoryClicksEnabled() {
+        return getBoolean("recipe_book.navigation.inventory-clicks", true);
+    }
+
+    /**
+     * @return whether shift-click can request multiple crafts during autofill
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookAutofillShiftClickEnabled() {
+        return getBoolean("recipe_book.autofill.shift-click", true);
+    }
+
+    /**
+     * @return whether autofill protects special items
+     * @since 4.19.1.4-ELY
+     */
+    public boolean isRecipeBookAutofillProtectSpecialItems() {
+        return getBoolean("recipe_book.autofill.protect-special-items", true);
+    }
+
+    /**
+     * @return the maximum workbench distance in blocks for autofill
+     * @since 4.19.1.4-ELY
+     */
+    public double getRecipeBookAutofillMaxWorkbenchDistance() {
+        double distance = getDouble("recipe_book.autofill.max-workbench-distance", DEFAULT_RECIPE_BOOK_WORKBENCH_DISTANCE);
+        return Double.isFinite(distance) && distance >= 0 ? distance : DEFAULT_RECIPE_BOOK_WORKBENCH_DISTANCE;
+    }
+
+    private int getPositiveInt(String key, int fallback) {
+        int value = getInt(key, fallback);
+        return value > 0 ? value : fallback;
     }
 
     public boolean isAdvancedWorkbenchEnabled() {
